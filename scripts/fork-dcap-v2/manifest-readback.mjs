@@ -143,10 +143,10 @@ try {
     if(configured) {
       if(!same(universal,configured.verifier))throw new Error('V2 verifier mismatch');
       if(kind===1) {
-        const approved=await call(v2,'zkVerifierV2(uint8,bytes4)','address',kind,'0xe71e6620');
+        const approved=await call(v2,'zkVerifierV2(uint8,bytes4)','address',kind,'0x2f34b762');
         const unknown=await call(v2,'zkVerifierV2(uint8,bytes4)','address',kind,'0x00000000');
         if(!same(approved,configured.verifier)||BigInt(unknown)!==0n)throw new Error('RISC Zero allowlist mismatch');
-        manifest.backends[name].proofSelector='0xe71e6620';
+        manifest.backends[name].proofSelector='0x2f34b762';
       }
       if(configured.strictId) {
         if(!same(strictId,configured.strictId))throw new Error('Strict default mismatch');

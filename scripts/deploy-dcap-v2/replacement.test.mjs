@@ -13,7 +13,7 @@ function fixture() {
   const p = {mode:'replace-entrypoint',chainId:560048,owner:a(8),legacyFee:a(1),legacyRouter:a(2),reusedContracts,
     contracts:{...reusedContracts,AutomataDcapAttestationV2:a(9)},sourceDeploymentTx:id(123),
     sourceSp1Provenance:[{backend:2,id:id(10),minCheck:false,buildSourceCommit:'a'.repeat(40)}],
-    programs:[false,true].map((minCheck,i)=>({backend:1,id:id(20+i),minCheck,verifier:a(30),proofSelector:'0xe71e6620'}))};
+    programs:[false,true].map((minCheck,i)=>({backend:1,id:id(20+i),minCheck,verifier:a(30),proofSelector:'0x2f34b762'}))};
   const sp1Ids = [10,11,12,13,14,15].map(id);
   const legacy = {feeBp:'123', verifiers:{3:a(4),4:a(5),5:a(6)},router:{tcbEvalDaoAddr:a(40),pcsDaoAddr:a(41),pckDaoAddr:a(42),pckHelperAddr:a(3)},
     evaluations:{21:{qeIdDaoVersionedAddr:a(43),fmspcTcbDaoVersionedAddr:a(44)}},
@@ -24,7 +24,7 @@ function fixture() {
   const rpc = {
     receipt: async ()=>({status:'0x1',contractAddress:a(1),blockNumber:'0x100'}),
     routeEvents:async()=>events,
-    route:async(to,backend,s)=> backend===1 ? (s==='0xe71e6620'?a(30):a(0)) : routes.get(s) ?? a(31),
+    route:async(to,backend,s)=> backend===1 ? (s==='0x2f34b762'?a(30):a(0)) : routes.get(s) ?? a(31),
     code:async()=> '0x6000', verifyArtifact:async()=>{},verifyRouterLayout:async()=>{},storage:async()=> '0x1',authorized:async()=>true,
     call:async(to,sig,ret,...args)=>{
       if(sig==='zkV2Paused()') return false;

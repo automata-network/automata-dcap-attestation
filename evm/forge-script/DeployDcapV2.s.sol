@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.27;
 import "forge-std/Script.sol";
+import {TestReceipt as RiscZeroReceipt} from "../lib/risc0-ethereum/contracts/test/TestReceiptV3_2.sol";
 import {PCKHelper} from "@automata-network/on-chain-pccs/helpers/PCKHelper.sol";
 import {AutomataDcapAttestationFee} from "../contracts/AutomataDcapAttestationFee.sol";
 import {AutomataDcapAttestationV2} from "../contracts/AutomataDcapAttestationV2.sol";
@@ -305,6 +306,7 @@ contract DeployDcapV2 is Script {
                 backend == ZkCoProcessorType.RiscZero || backend == ZkCoProcessorType.Succinct, "Unsupported backend"
             );
             require(attestation.programIdentifierV2(backend) != bytes32(0), "Missing V2 program");
+            _checkReleaseSelector(backend, selectors[i]);
             require(attestation.zkVerifierV2(backend, selectors[i]).code.length > 0, "Missing backend verifier");
             (bool registered, bool minCheck) =
                 attestation.programModeV2(backend, attestation.programIdentifierV2(backend));
@@ -351,6 +353,13 @@ contract DeployDcapV2 is Script {
         vm.stopBroadcast();
     }
 
+    // A release guard on operator tooling only; the deployed contract stays version-independent.
+    function _checkReleaseSelector(ZkCoProcessorType backend, bytes4 selector) private pure {
+        if (backend == ZkCoProcessorType.RiscZero) {
+            require(selector == bytes4(RiscZeroReceipt.SEAL), "Unexpected RISC Zero release");
+        }
+    }
+
     /// @notice Registers an audited native program ID with an EXISTING universal verifier.
     function configureV2Backend(
         address owner,
@@ -362,6 +371,7 @@ contract DeployDcapV2 is Script {
     ) external {
         require(attestation.owner() == owner && attestation.zkV2Paused(), "Configure V2 while paused");
         require(backend == ZkCoProcessorType.RiscZero || backend == ZkCoProcessorType.Succinct, "Unsupported backend");
+        _checkReleaseSelector(backend, selector);
         vm.startBroadcast(owner);
         attestation.setZkVerifierV2(backend, universal);
         attestation.addVerifyRoute(backend, selector, universal);

@@ -13,7 +13,7 @@ import {registryHashes, sp1Provenance} from './replacement.mjs';
 
 const address = n => '0x' + n.toString(16).padStart(40, '0');
 test('Foundry array arguments omit JSON quotes and retain scalar values', () => {
-  assert.equal(forgeArgument(['0xe71e6620', '0x4388a21c']), '[0xe71e6620,0x4388a21c]');
+  assert.equal(forgeArgument(['0x2f34b762', '0x4388a21c']), '[0x2f34b762,0x4388a21c]');
   assert.equal(forgeArgument([1, 2]), '[1,2]');
   assert.equal(forgeArgument([]), '[]');
   assert.equal(forgeArgument(false), 'false');
@@ -22,7 +22,7 @@ test('Foundry array arguments omit JSON quotes and retain scalar values', () => 
 test('real Foundry ABI parser accepts selector, address, evaluation and empty arrays', () => {
   const word = n => BigInt(n).toString(16).padStart(64, '0');
   const cases = [
-    ['bytes4[]', ['0xe71e6620', '0x4388a21c'], ['e71e6620'.padEnd(64, '0'), '4388a21c'.padEnd(64, '0')]],
+    ['bytes4[]', ['0x2f34b762', '0x4388a21c'], ['2f34b762'.padEnd(64, '0'), '4388a21c'.padEnd(64, '0')]],
     ['address[]', [address(1), address(0xdead)], [word(1), word(0xdead)]],
     ['uint8[]', [1, 2], [word(1), word(2)]],
     ['uint32[]', [20, 21], [word(20), word(21)]],
@@ -42,8 +42,8 @@ test('tooling-only recovery enables ZK once without repeating completed deployme
   const sourceDir=fileURLToPath(new URL('../../rust-crates/libraries/network-registry/deployment/v2.0/560048/',import.meta.url));
   const source=JSON.parse(fs.readFileSync(path.join(sourceDir,'manifest.json'),'utf8'));
   const pinned='a'.repeat(40), current='b'.repeat(40), id=n=>'0x'+n.toString(16).padStart(64,'0');
-  const programs=[false,true].map((minCheck,i)=>({backend:1,minCheck,id:id(i+1),verifier:address(90),proofSelector:'0xe71e6620',
-    buildSdkVersion:'3.1.0',buildSourceCommit:pinned,artifactSha256:'c'.repeat(64),evidenceSha256:'d'.repeat(64)}));
+  const programs=[false,true].map((minCheck,i)=>({backend:1,minCheck,id:id(i+1),verifier:address(90),proofSelector:'0x2f34b762',
+    buildSdkVersion:'3.2.0',buildSourceCommit:pinned,artifactSha256:'c'.repeat(64),evidenceSha256:'d'.repeat(64)}));
   const config={mode:'replace-entrypoint',chainId:560048,owner:address(9),accounts:{[address(9)]:'test-owner'},programs};
   const reused=Object.fromEntries(Object.entries(source.plan.contracts).filter(([key])=>key!=='AutomataDcapAttestationV2'));
   const plan={...source.plan,mode:config.mode,sourceCommit:pinned,owner:config.owner,programs,deploySp1Groth16V6:false,
@@ -77,7 +77,7 @@ test('tooling-only recovery enables ZK once without repeating completed deployme
     assert.equal(args[0],'script'); scripts.push(args);
     const start=args.indexOf('--sig'), sig='enableReplacementZk(uint256,address,address,address,uint8[],bytes4[])';
     assert.equal(args[start+1],sig);
-    assert.deepEqual(args.slice(start+2,start+8),['560048',config.owner,plan.legacyFee,address(99),'[1,2]','[0xe71e6620,0x4388a21c]']);
+    assert.deepEqual(args.slice(start+2,start+8),['560048',config.owner,plan.legacyFee,address(99),'[1,2]','[0x2f34b762,0x4388a21c]']);
     realExecute('cast',['calldata',sig,...args.slice(start+2,start+8)],{encoding:'utf8'});
     return {status:0}; // Never spawn a real transaction sender.
   });

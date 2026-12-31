@@ -112,7 +112,7 @@ contract AttestationFeeV2Test is Test {
             fee.addProgramIdentifierV2(ZkCoProcessorType(backend), MINIMAL_ID, true);
             fee.setDefaultProgramIdentifierV2(ZkCoProcessorType(backend), V2_ID);
         }
-        fee.addVerifyRoute(ZkCoProcessorType.RiscZero, 0xe71e6620, address(universal));
+        fee.addVerifyRoute(ZkCoProcessorType.RiscZero, 0x2f34b762, address(universal));
     }
 
     function quoteBytes() internal pure returns (bytes memory) {
@@ -155,7 +155,7 @@ contract AttestationFeeV2Test is Test {
         bytes memory output = journal();
         universal.expectProof(V2_ID, output);
         for (uint8 backend = 1; backend <= 3; ++backend) {
-            bytes memory proof = backend == 3 ? new bytes(260) : bytes(hex"e71e6620");
+            bytes memory proof = backend == 3 ? new bytes(260) : bytes(hex"2f34b762");
             (bool success, bytes memory verified) =
                 fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType(backend), proof);
             assertTrue(success);
@@ -166,16 +166,16 @@ contract AttestationFeeV2Test is Test {
     function testProgramFamiliesDoNotCrossAndPauseRejectsV2() public {
         bytes memory output = journal();
         (bool success,) =
-            fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"e71e6620", LEGACY_ID, 0, false);
+            fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"2f34b762", LEGACY_ID, 0, false);
         assertFalse(success);
         fee.setZkV2Paused(true);
-        (success,) = fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"e71e6620");
+        (success,) = fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"2f34b762");
         assertFalse(success);
     }
 
     function testRiscZeroRejectsUnregisteredSelectorsWithoutDefaultFallback() public {
         bytes memory output = journal();
-        bytes4[6] memory selectors = [bytes4(0x73c457ba), bytes4(0xbb001d44), bytes4(0x242f9d5b),
+        bytes4[7] memory selectors = [bytes4(0xe71e6620), bytes4(0x73c457ba), bytes4(0xbb001d44), bytes4(0x242f9d5b),
             bytes4(0x8b38038c), bytes4(0xffffffff), bytes4(0)];
         for (uint256 i; i < selectors.length; ++i) {
             assertEq(fee.zkVerifierV2(ZkCoProcessorType.RiscZero, selectors[i]), address(0));
@@ -213,8 +213,8 @@ contract AttestationFeeV2Test is Test {
         empty.setZkVerifierV2(ZkCoProcessorType.RiscZero, address(universal));
         empty.addProgramIdentifierV2(ZkCoProcessorType.RiscZero, V2_ID, false);
         empty.setDefaultProgramIdentifierV2(ZkCoProcessorType.RiscZero, V2_ID);
-        assertEq(empty.zkVerifierV2(ZkCoProcessorType.RiscZero, 0xe71e6620), address(0));
-        (bool ok, bytes memory reason) = empty.verifyAndAttestWithZKProofV2(hex"", ZkCoProcessorType.RiscZero, hex"e71e6620");
+        assertEq(empty.zkVerifierV2(ZkCoProcessorType.RiscZero, 0x2f34b762), address(0));
+        (bool ok, bytes memory reason) = empty.verifyAndAttestWithZKProofV2(hex"", ZkCoProcessorType.RiscZero, hex"2f34b762");
         assertFalse(ok);
         assertEq(string(reason), "ZK Verifier is not configured");
     }
@@ -252,9 +252,9 @@ contract AttestationFeeV2Test is Test {
     function testRiscZeroSupportedSelectorStillHonorsFreeze() public {
         bytes memory output = journal();
         universal.expectProof(V2_ID, output);
-        fee.freezeVerifyRoute(ZkCoProcessorType.RiscZero, 0xe71e6620);
-        vm.expectRevert(abi.encodeWithSignature("ZK_Route_Frozen(uint8,bytes4)", uint8(1), bytes4(0xe71e6620)));
-        fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"e71e6620");
+        fee.freezeVerifyRoute(ZkCoProcessorType.RiscZero, 0x2f34b762);
+        vm.expectRevert(abi.encodeWithSignature("ZK_Route_Frozen(uint8,bytes4)", uint8(1), bytes4(0x2f34b762)));
+        fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"2f34b762");
     }
 
     function testLegacySelectorsAreUnavailableEvenToOwner() public {
@@ -303,10 +303,10 @@ contract AttestationFeeV2Test is Test {
     function testInvalidProofAndCollateralRejected() public {
         bytes memory output = journal();
         vm.expectRevert(bytes("bad proof"));
-        fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"e71e6620");
+        fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"2f34b762");
         output[65] = 0xff;
         universal.expectProof(V2_ID, output);
-        (bool success,) = fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"e71e6620");
+        (bool success,) = fee.verifyAndAttestWithZKProofV2(output, ZkCoProcessorType.RiscZero, hex"2f34b762");
         assertFalse(success);
     }
 
@@ -331,7 +331,7 @@ contract AttestationFeeV2Test is Test {
             }
             // Canonical wire decoding intentionally uses a typed revert, not a slicing panic.
             vm.expectRevert(OutputV2Codec.InvalidOutputV2.selector);
-            fee.verifyAndAttestWithZKProofV2(hex"0201", ZkCoProcessorType(backend), hex"e71e6620");
+            fee.verifyAndAttestWithZKProofV2(hex"0201", ZkCoProcessorType(backend), hex"2f34b762");
         }
         (bool ok, bytes memory error) = fee.verifyAndAttestWithZKProofV2(
             output, ZkCoProcessorType.Pico, new bytes(259)

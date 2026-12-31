@@ -1,10 +1,10 @@
 # RISC Zero V2 guest build and local execution
 
-Use guest/host `risc0-zkvm`, `cargo-risczero` and `r0vm` **3.1.0**, with
-`risc0-build` **3.0.7**. All three lockfiles must resolve the repaired 4.1.0
-circuits and 3.0.6 proof primitives. Earlier receipts and cached aggregation
-roots are unsafe (GHSA-g6qg-9j8p-7j87); regenerate proofs, not just their selectors.
-See [upgrade and Mac proving procedure](../../../../../docs/dcap-v2-risc0-3.1-upgrade.md).
+Use guest/host `risc0-zkvm`, `cargo-risczero` and `r0vm` **3.2.0**, with
+`risc0-build` **3.0.8**. The host and guest locks must resolve the repaired 4.2.0
+circuits and `risc0-groth16` 3.0.7. Earlier receipts and cached aggregation
+roots must not be reused (GHSA-2hwm-f3w3-mqh4, GHSA-q269-jqj2-29mg); regenerate proofs from signed inputs.
+See [upgrade and Mac proving procedure](../../../../../docs/dcap-v2-risc0-3.2-upgrade.md).
 
 ## Toolchain
 
@@ -13,8 +13,8 @@ Required versions (the Rust guest compiler is unchanged):
 ```text
 rzup rust: 1.88.0+de85b1d3d7f
 rustc: 1.88.0-dev (de85b1d3d 2025-06-26), LLVM 20.1.5
-cargo-risczero: 3.1.0
-r0vm: 3.1.0
+cargo-risczero: 3.2.0
+r0vm: 3.2.0
 ```
 
 Check it with `rzup show`, `rustc +risc0 --version`,
@@ -83,7 +83,7 @@ CARGO_BUILD_JOBS=2 cargo run --locked \
   rust-crates/libraries/zkvm/artifacts/v2.0/risc0-strict.elf /path/to/v2-input.bin --negative
 ```
 
-The example requires local `r0vm` 3.1.0, rejects enabled `RISC0_DEV_MODE`, and
+The example requires local `r0vm` 3.2.0, rejects enabled `RISC0_DEV_MODE`, and
 explicitly executes in a local subprocess. It never selects Bonsai or submits
 a proving request. The subprocess needs local IPC/loopback access.
 
@@ -116,7 +116,7 @@ the [progress evidence](../../../../../docs/dcap-v2-progress.md).
 ## Local real-proof diagnostic
 
 The separate `risc0_v2_prove_local` example explicitly selects local `r0vm`
-3.1.0 and a **composite** receipt, never Bonsai, DEV_MODE or a fake receipt.
+3.2.0 and a **composite** receipt, never Bonsai, DEV_MODE or a fake receipt.
 Use the canonical Docker program, not an unrelated locally rebuilt artifact:
 
 ```sh

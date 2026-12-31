@@ -13,8 +13,8 @@ test -s "$dcap_witness/manifest.json"
 if [[ -e "$2" ]]; then echo 'Result directory must not exist' >&2; exit 2; fi
 dcap_platform=${DCAP_R0_PLATFORM:-linux/amd64}
 case "$dcap_platform" in
-  linux/amd64) dcap_digest=49093ed164b82aca9305dd80e4a6eb996bd443201ac7bd50b52909b2761ef583 ;;
-  *) echo 'The repaired v2026-10-20.1 image requires AMD64 Docker (Mac/Rosetta supported)' >&2; exit 2 ;;
+  linux/amd64) dcap_digest=0f142e7dbc254c79698d7d23c15e4eee77214c173c082aabda451385016cde21 ;;
+  *) echo 'The repaired v2026-12-01.1 image requires AMD64 Docker (Mac/Rosetta supported)' >&2; exit 2 ;;
 esac
 dcap_image="risczero/risc0-groth16-prover@sha256:$dcap_digest"
 mkdir "$2"

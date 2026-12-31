@@ -174,18 +174,18 @@ test('raw-only readback requires paused ZK and all reader authorizations', async
 
 test('RISC Zero plans require repaired SDK and selector for both program modes', () => {
   const {p} = fixture();
-  p.programs = [false, true].map((minCheck, i) => ({backend: 1, buildSdkVersion: '3.1.0',
-    minCheck, id: id(90 + i), proofSelector: '0xe71e6620', verifier: a(99),
+  p.programs = [false, true].map((minCheck, i) => ({backend: 1, buildSdkVersion: '3.2.0',
+    minCheck, id: id(90 + i), proofSelector: '0x2f34b762', verifier: a(99),
     buildSourceCommit: p.sourceCommit, evidenceSha256: 'a'.repeat(64), artifactSha256: 'b'.repeat(64)}));
   validatePlan(p);
   for (const mode of [0, 1]) {
     const stale = structuredClone(p);
-    stale.programs[mode].buildSdkVersion = '3.0.3';
+    stale.programs[mode].buildSdkVersion = '3.1.0';
     assert.throws(() => validatePlan(stale), /repaired SDK/);
-    for (const selector of ['0x73c457ba', '0xbb001d44', '0x242f9d5b', '0x8b38038c']) {
+    for (const selector of ['0xe71e6620', '0x73c457ba', '0xbb001d44', '0x242f9d5b', '0x8b38038c']) {
       const stale = structuredClone(p);
       stale.programs[mode].proofSelector = selector;
-      assert.throws(() => validatePlan(stale), /repaired 3.1 Groth16 selector/);
+      assert.throws(() => validatePlan(stale), /repaired 3.2 Groth16 selector/);
     }
   }
 });
@@ -212,22 +212,23 @@ test('readback fails on wrong Router, missing Storage permission, stale DAO or u
 });
 test('RISC Zero readback requires explicit repaired route and no default fallback', async () => {
   const f = fixture();
-  f.p.programs = [false, true].map((minCheck, i) => ({backend: 1, buildSdkVersion: '3.1.0',
-    minCheck, id: id(90 + i), proofSelector: '0xe71e6620', verifier: a(99),
+  f.p.programs = [false, true].map((minCheck, i) => ({backend: 1, buildSdkVersion: '3.2.0',
+    minCheck, id: id(90 + i), proofSelector: '0x2f34b762', verifier: a(99),
     buildSourceCommit: f.p.sourceCommit, evidenceSha256: 'a'.repeat(64), artifactSha256: 'b'.repeat(64)}));
   validatePlan(f.p);
   f.set(a(10), 'zkV2Paused()', false);
   f.set(a(10), 'programIdentifiersV2(uint8)', [id(90), id(91)], 1);
   f.set(a(10), 'programIdentifierV2(uint8)', id(90), 1);
   for (const entry of f.p.programs) f.set(a(10), 'programModeV2(uint8,bytes32)', [true, entry.minCheck], 1, entry.id);
-  f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(0), 1, '0x00000000');
-  f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(99), 1, '0xe71e6620');
+  for (const s of ['0x00000000','0xe71e6620','0x73c457ba','0xbb001d44','0x242f9d5b','0x8b38038c'])
+    f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(0), 1, s);
+  f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(99), 1, '0x2f34b762');
   const docs = makeDocuments(f.p, f.dcap, f.pccs);
   await verifyNew(f.p, f.legacy, docs, f.rpc);
   f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(99), 1, '0x00000000');
   await assert.rejects(verifyNew(f.p, f.legacy, docs, f.rpc), /route mismatch/);
   f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(0), 1, '0x00000000');
-  f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(0), 1, '0xe71e6620');
+  f.set(a(10), 'zkVerifierV2(uint8,bytes4)', a(0), 1, '0x2f34b762');
   await assert.rejects(verifyNew(f.p, f.legacy, docs, f.rpc), /route mismatch/);
 });
 test('configured ZK requires enabled state, exact program ID and matching proof route', async () => {

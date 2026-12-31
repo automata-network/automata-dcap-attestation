@@ -92,8 +92,8 @@ fn main() -> Result<()> {
             .output()?;
         ensure!(
             version.status.success()
-                && String::from_utf8_lossy(&version.stdout).trim() == "risc0-r0vm 3.1.0",
-            "requires r0vm 3.1.0"
+                && String::from_utf8_lossy(&version.stdout).trim() == "risc0-r0vm 3.2.0",
+            "requires r0vm 3.2.0"
         );
         let opts = if args[4] == "succinct" {
             ProverOpts::succinct()

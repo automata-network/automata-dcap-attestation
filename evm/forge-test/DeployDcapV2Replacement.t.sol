@@ -68,15 +68,19 @@ contract DeployDcapV2ReplacementTest is DeployDcapV2IsolatedTest {
         vm.expectRevert(abi.encodeWithSignature("ZK_Route_Frozen(uint8,bytes4)", uint8(2), routes[1]));
         next.zkVerifierV2(ZkCoProcessorType.Succinct, routes[1]);
         assertEq(next.zkVerifierV2(ZkCoProcessorType.RiscZero, 0x73c457ba), address(0));
+        vm.expectRevert("Unexpected RISC Zero release");
         script.configureV2Backend(
             owner, next, ZkCoProcessorType.RiscZero, bytes32(uint256(100)), address(dao), 0xe71e6620
+        );
+        script.configureV2Backend(
+            owner, next, ZkCoProcessorType.RiscZero, bytes32(uint256(100)), address(dao), 0x2f34b762
         );
         script.configureMinimalProgram(owner, next, ZkCoProcessorType.RiscZero, bytes32(uint256(101)));
         ZkCoProcessorType[] memory backends = new ZkCoProcessorType[](2);
         backends[0] = ZkCoProcessorType.RiscZero;
         backends[1] = ZkCoProcessorType.Succinct;
         bytes4[] memory enabledSelectors = new bytes4[](2);
-        enabledSelectors[0] = 0xe71e6620;
+        enabledSelectors[0] = 0x2f34b762;
         enabledSelectors[1] = routes[0];
         script.enableReplacementZk(block.chainid, owner, previous, next, backends, enabledSelectors);
         assertFalse(next.zkV2Paused());

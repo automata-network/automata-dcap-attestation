@@ -1,0 +1,32 @@
+{
+  "mode": "rotate-risc0",
+  "chainId": 560048,
+  "owner": "0xDf841B239bE7a6b37366005107069b7410da4Ff9",
+  "accounts": {
+    "0xDf841B239bE7a6b37366005107069b7410da4Ff9": "REPLACE_WITH_OWNER_KEYSTORE_NAME"
+  },
+  "programs": [
+    {
+      "backend": 1,
+      "minCheck": false,
+      "buildSdkVersion": "3.2.0",
+      "id": "0xREPLACE_WITH_VERIFIED_STRICT_IMAGE_ID",
+      "verifier": "0x32Db7dc407AC886807277636a1633A1381748DD8",
+      "proofSelector": "0x2f34b762",
+      "buildSourceCommit": "REPLACE_WITH_PINNED_SOURCE_COMMIT",
+      "artifactSha256": "REPLACE_WITH_STRICT_ARTIFACT_SHA256",
+      "evidenceSha256": "REPLACE_WITH_STRICT_EVIDENCE_SHA256"
+    },
+    {
+      "backend": 1,
+      "minCheck": true,
+      "buildSdkVersion": "3.2.0",
+      "id": "0xREPLACE_WITH_VERIFIED_MINIMAL_IMAGE_ID",
+      "verifier": "0x32Db7dc407AC886807277636a1633A1381748DD8",
+      "proofSelector": "0x2f34b762",
+      "buildSourceCommit": "REPLACE_WITH_SAME_PINNED_SOURCE_COMMIT",
+      "artifactSha256": "REPLACE_WITH_MINIMAL_ARTIFACT_SHA256",
+      "evidenceSha256": "REPLACE_WITH_MINIMAL_EVIDENCE_SHA256"
+    }
+  ]
+}

@@ -112,6 +112,7 @@ contract DeployDcapV2IsolatedTest is Test {
     }
 
     function testRiscZeroDeploymentRequiresExplicitUnfrozenRoute() public {
+        selectors[0] = 0x2f34b762;
         (DeployDcapV2.Deployment memory d,) = deploy();
         AutomataDcapAttestationV2 attestation = AutomataDcapAttestationV2(d.attestation);
         vm.startPrank(owner);
@@ -146,6 +147,7 @@ contract DeployDcapV2IsolatedTest is Test {
     }
 
     function testDisabledLegacyBackendStaysDisabledAndPicoIsRejected() public {
+        selectors[0] = 0x2f34b762;
         oldFee.setZkConfiguration(ZkCoProcessorType.RiscZero, ZkCoProcessorConfig(bytes32(uint256(98)), address(dao)));
         oldFee.setZkConfiguration(ZkCoProcessorType.RiscZero, ZkCoProcessorConfig(bytes32(uint256(98)), address(0)));
         (DeployDcapV2.Deployment memory d,) = deploy();

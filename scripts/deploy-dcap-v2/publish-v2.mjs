@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {risc0Release, rejectedSelectors} from './risc0-release.mjs';
 import {replacement, registryHashes, registryFiles, validateReplacement, readReplacementState, verifyReplacement, frozenRoute} from './replacement.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -103,7 +104,8 @@ export function createRpcRequest(url, fetchImpl = fetch) {
   };
   let id = 0;
   return async (method, params = [], context = '') => {
-    ensure(['eth_chainId', 'eth_getBlockByNumber', 'eth_getCode', 'eth_call', 'eth_getStorageAt', 'eth_getTransactionReceipt', 'eth_getLogs'].includes(method), 'Read-only RPC required');
+    ensure(['eth_chainId', 'eth_getBlockByNumber', 'eth_getCode', 'eth_call', 'eth_getStorageAt',
+      'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getLogs'].includes(method), 'Read-only RPC required');
     const target = method === 'eth_call'
       ? ` to=${params[0]?.to} selector=${params[0]?.data?.slice(0, 10)} block=${params[1]}`
       : '';
@@ -141,6 +143,21 @@ export function validatePlan(p, {allowPendingVerifier = false} = {}) {
   p.evaluations.forEach((n, i) => ensure(Number.isInteger(n) && n > 0 && n <= 0xffffffff
     && (i === 0 || n > p.evaluations[i - 1]), 'Evaluation inventory must be sorted/unique'));
   ensure(Array.isArray(p.programs), 'Explicit programs array required (empty means raw-only)');
+  validatePrograms(p, allowPendingVerifier);
+  if (replacement(p)) {
+    ensure(p.sourceRegistryHashes && registryFiles.every(k => /^[0-9a-f]{64}$/.test(p.sourceRegistryHashes[k])), 'Pin source V2 registry');
+    ensure(/^0x[0-9a-f]{64}$/i.test(p.sourceDeploymentTx), 'Pin source deployment transaction');
+    ensure(p.reusedContracts && Object.keys(p.reusedContracts).sort().join() === contractKeys.filter(k => k !== 'AutomataDcapAttestationV2').sort().join(),
+      'Exactly five reused contracts required');
+    Object.values(p.reusedContracts).forEach(addr);
+    ensure(same(p.reusedContracts.PCCSRouterV2, p.legacyRouter), 'Replacement Router mismatch');
+    const directory = path.join(root, 'rust-crates/libraries/network-registry/deployment/v2.0', String(p.chainId));
+    ensure(JSON.stringify(registryHashes(directory)) === JSON.stringify(p.sourceRegistryHashes), 'Source registry changed');
+    validateReplacement(p, json(path.join(directory, 'manifest.json')));
+  }
+}
+
+export function validatePrograms(p, allowPendingVerifier = false) {
   const seen = new Set();
   for (const program of p.programs) {
     ensure(typeof program.minCheck === 'boolean', 'Explicit program mode required');
@@ -149,8 +166,8 @@ export function validatePlan(p, {allowPendingVerifier = false} = {}) {
     seen.add(key);
     if (program.backend === 2) ensure(program.buildSdkVersion === '6.8.0', 'Compact SP1 requires audited SDK 6.8.0 build provenance');
     if (program.backend === 1) {
-      ensure(program.buildSdkVersion === '3.1.0', 'RISC Zero requires repaired SDK 3.1.0 build provenance');
-      ensure(same(program.proofSelector, '0xe71e6620'), 'RISC Zero requires the repaired 3.1 Groth16 selector');
+      ensure(program.buildSdkVersion === risc0Release.sdk, `RISC Zero requires repaired SDK ${risc0Release.sdk} build provenance`);
+      ensure(same(program.proofSelector, risc0Release.selector), 'RISC Zero requires the repaired 3.2 Groth16 selector');
     }
     ensure(/^0x[0-9a-f]{64}$/i.test(program.id) && !same(program.id, zeroId), 'Invalid native ID');
     ensure(/^0x[0-9a-f]{8}$/i.test(program.proofSelector), 'Invalid proof selector');
@@ -172,17 +189,6 @@ export function validatePlan(p, {allowPendingVerifier = false} = {}) {
     ensure(!program.minCheck || !same(strict.id, program.id), 'Strict/minimal IDs must differ');
   }
   if (p.deploySp1Groth16V6) ensure(p.programs.some(p => p.backend === 2), 'SP1 deployment requires SP1 programs');
-  if (replacement(p)) {
-    ensure(p.sourceRegistryHashes && registryFiles.every(k => /^[0-9a-f]{64}$/.test(p.sourceRegistryHashes[k])), 'Pin source V2 registry');
-    ensure(/^0x[0-9a-f]{64}$/i.test(p.sourceDeploymentTx), 'Pin source deployment transaction');
-    ensure(p.reusedContracts && Object.keys(p.reusedContracts).sort().join() === contractKeys.filter(k => k !== 'AutomataDcapAttestationV2').sort().join(),
-      'Exactly five reused contracts required');
-    Object.values(p.reusedContracts).forEach(addr);
-    ensure(same(p.reusedContracts.PCCSRouterV2, p.legacyRouter), 'Replacement Router mismatch');
-    const directory = path.join(root, 'rust-crates/libraries/network-registry/deployment/v2.0', String(p.chainId));
-    ensure(JSON.stringify(registryHashes(directory)) === JSON.stringify(p.sourceRegistryHashes), 'Source registry changed');
-    validateReplacement(p, json(path.join(directory, 'manifest.json')));
-  }
 }
 
 export function makeDocuments(p, legacyDcap, legacyPccs) {
@@ -348,8 +354,8 @@ export async function verifyNew(p, legacy, documents, rpc) {
         ensure(ids.some(id => same(id, entry.id)), 'V2 ID mismatch');
         const [registered, minCheck] = await call(attestation, 'programModeV2(uint8,bytes32)', 'bool,bool', backend, entry.id);
         ensure(registered && minCheck === entry.minCheck, 'V2 program mode mismatch');
-        for (const selector of ['0x00000000', entry.proofSelector]) {
-          const expected = backend === 1 && selector === '0x00000000' ? zero : entry.verifier;
+        for (const selector of [...(backend === 1 ? rejectedSelectors : ['0x00000000']), entry.proofSelector]) {
+          const expected = backend === 1 && selector !== entry.proofSelector ? zero : entry.verifier;
           ensure(same(await call(attestation, 'zkVerifierV2(uint8,bytes4)', 'address', backend, selector), expected), 'V2 proof route mismatch');
         }
       }

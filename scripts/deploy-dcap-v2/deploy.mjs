@@ -7,6 +7,7 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createRpcRequest, validatePlan, validateBuildSources, validateDeploymentSource, pendingSp1Verifier, readBuildArtifact, requirePublication} from './publish-v2.mjs';
 import {replacement, registryHashes, sp1Provenance} from './replacement.mjs';
+import {rotateRiscZero} from './rotate-risc0.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const evm = path.join(root, 'evm');
@@ -34,8 +35,8 @@ export function redactError(message, url) {
   return text.replace(/https?:\/\/[^\s"'<>]+/gi, '[REDACTED_URL]');
 }
 const capture = (bin, args, cwd = root) => execFileSync(bin, args, {cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024}).trim();
-const run = (bin, args, cwd = root) => {
-  const result = spawnSync(bin, args, {cwd, stdio: 'inherit'});
+const run = (bin, args, cwd = root, env = process.env) => {
+  const result = spawnSync(bin, args, {cwd, env, stdio: 'inherit'});
   ensure(result.status === 0, `${bin} failed; saved checkpoint retained`);
 };
 
@@ -87,7 +88,8 @@ export async function main(args = process.argv.slice(2)) {
     'Usage: node deploy.mjs CONFIG RUN_DIRECTORY [--broadcast] [--resume]');
   const live = flags.includes('--broadcast');
   const config = read(configFile);
-  ensure(config.mode === undefined || ['full', 'replace-entrypoint'].includes(config.mode), 'mode must be full or replace-entrypoint');
+  ensure(config.mode === undefined || ['full', 'replace-entrypoint', 'rotate-risc0'].includes(config.mode),
+    'mode must be full, replace-entrypoint or rotate-risc0');
   const out = path.resolve(runDirectory);
   fs.mkdirSync(out, {recursive: true});
   // Prevent two coordinators from sending transactions from the same checkpoint.
@@ -117,6 +119,11 @@ export async function main(args = process.argv.slice(2)) {
     const beforeFile = path.join(out, 'before.json');
     const pinned = await rpc('eth_getBlockByNumber', ['finalized', false]);
     ensure(pinned?.number, 'Finalized RPC block required');
+    if (config.mode === 'rotate-risc0') {
+      await rotateRiscZero({root, out, config, state, checkpoint, pinned, rpc, url, live,
+        resume: flags.includes('--resume'), save, run, forgeArgument});
+      return;
+    }
     const call = (to, sig, ...args) => capture('cast', ['call', to, sig, ...args.map(String), '--block', pinned.number, '--rpc-url', url]);
     let plan;
     if (fs.existsSync(planFile)) plan = read(planFile);

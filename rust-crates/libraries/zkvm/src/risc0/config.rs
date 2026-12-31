@@ -58,7 +58,7 @@ impl Risc0Config {
                 .ok_or_else(|| anyhow::anyhow!("Boundless config is required"))?;
             anyhow::ensure!(
                 config.proof_type == BoundlessProofType::Groth16,
-                "V2 requires RISC Zero 3.1 Groth16; set aggregation is unsafe and unsupported"
+                "V2 requires RISC Zero 3.2 Groth16; set aggregation is unsafe and unsupported"
             );
         }
         Ok(())

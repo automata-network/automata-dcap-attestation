@@ -57,7 +57,7 @@ contract DeployDcapV2ReplacementForkTest is Test {
             ZkCoProcessorType.RiscZero,
             vm.envBytes32("DCAP_REPLACEMENT_RISC0_STRICT_ID"),
             risc0,
-            0xe71e6620
+            0x2f34b762
         );
         script.configureMinimalProgram(
             owner, next, ZkCoProcessorType.RiscZero, vm.envBytes32("DCAP_REPLACEMENT_RISC0_MINIMAL_ID")
@@ -66,11 +66,11 @@ contract DeployDcapV2ReplacementForkTest is Test {
         backends[0] = ZkCoProcessorType.RiscZero;
         backends[1] = ZkCoProcessorType.Succinct;
         bytes4[] memory enabled = new bytes4[](2);
-        enabled[0] = 0xe71e6620;
+        enabled[0] = 0x2f34b762;
         enabled[1] = bytes4(IReplacementSp1Verifier(sp1).VERIFIER_HASH());
         script.enableReplacementZk(block.chainid, owner, previous, next, backends, enabled);
         assertFalse(next.zkV2Paused());
-        assertEq(next.zkVerifierV2(ZkCoProcessorType.RiscZero, 0xe71e6620), risc0);
+        assertEq(next.zkVerifierV2(ZkCoProcessorType.RiscZero, 0x2f34b762), risc0);
         assertEq(next.zkVerifierV2(ZkCoProcessorType.RiscZero, 0x73c457ba), address(0));
         assertEq(next.getBp(), previous.getBp());
         assertEq(router.pckHelperAddr(), helper);
