@@ -106,6 +106,73 @@ test('tooling-only recovery enables ZK once without repeating completed deployme
   write('config.json',{...config,owner:address(8)});
   await assert.rejects(main([path.join(out,'config.json'),out,'--broadcast']),/Checkpoint configuration changed/);
 });
+test('preflight locks configDigest alongside plan.json and rejects edits or orphaned plans before broadcast', async t => {
+  const out=fs.mkdtempSync(path.join(os.tmpdir(),'dcap-preflight-bind-test-'));
+  t.after(()=>fs.rmSync(out,{recursive:true,force:true}));
+  const write=(name,value)=>fs.writeFileSync(path.join(out,name),JSON.stringify(value));
+  const read=name=>JSON.parse(fs.readFileSync(path.join(out,name),'utf8'));
+  const sourceDir=fileURLToPath(new URL('../../rust-crates/libraries/network-registry/deployment/v2.0/560048/',import.meta.url));
+  const source=JSON.parse(fs.readFileSync(path.join(sourceDir,'manifest.json'),'utf8'));
+  const pinned='a'.repeat(40), id=n=>'0x'+n.toString(16).padStart(64,'0');
+  const programs=[false,true].map((minCheck,i)=>({backend:1,minCheck,id:id(i+1),verifier:address(90),proofSelector:'0x2f34b762',
+    buildSdkVersion:'3.2.0',buildSourceCommit:pinned,artifactSha256:'c'.repeat(64),evidenceSha256:'d'.repeat(64)}));
+  const config={mode:'replace-entrypoint',chainId:560048,owner:address(9),accounts:{[address(9)]:'test-owner'},programs};
+  write('config.json',config);
+
+  const execute=t.mock.method(childProcess,'execFileSync',(bin,args)=>{
+    if(bin==='git') {
+      if(args[0]==='rev-parse') return pinned;
+      assert.ok(['diff','ls-files','merge-base'].includes(args[0])); return '';
+    }
+    assert.equal(bin,'cast');
+    assert.equal(args[0],'call');
+    const sig=args[2];
+    if(sig==='pcsDaoAddr()(address)') return address(50);
+    if(sig==='P256_VERIFIER()(address)') return '0x0000000000000000000000000000000000000100';
+    if(sig==='pckHelperAddr()(address)') return source.plan.contracts.PCKHelperV2;
+    if(sig==='quoteVerifiers(uint16)(address)') return source.plan.contracts[`V${args[3]}QuoteVerifierV2`];
+    throw new Error('Unexpected cast call: '+args.join(' '));
+  });
+  const spawn=t.mock.method(childProcess,'spawnSync',(bin,args)=>{
+    if(bin===process.execPath) {
+      if(args[1]==='snapshot') write('before.json',{legacy:{routerOwner:config.owner,migration:{sp1:{programs:[],routes:[],defaultId:id(20),selector:'0x4388a21c'}}}});
+      return {status:0};
+    }
+    assert.equal(bin,'forge');
+    return {status:0};
+  });
+  syncBuiltinESMExports();
+  t.after(()=>{execute.mock.restore();spawn.mock.restore();syncBuiltinESMExports();});
+  const previous={DCAP_RPC_URL:process.env.DCAP_RPC_URL,ETHERSCAN_API_KEY:process.env.ETHERSCAN_API_KEY};
+  process.env.DCAP_RPC_URL='https://unit-test.invalid';process.env.ETHERSCAN_API_KEY='test-key';
+  t.after(()=>{for(const [key,value] of Object.entries(previous)) {if(value===undefined) delete process.env[key];else process.env[key]=value;}});
+  t.mock.method(console,'log',()=>{});
+  t.mock.method(globalThis,'fetch',async(_url,options)=>{
+    const {method}=JSON.parse(options.body);
+    const values={eth_chainId:'0x88bb0',eth_getBlockByNumber:{number:'0x100'}};
+    assert.ok(Object.hasOwn(values,method));return {ok:true,json:async()=>({result:values[method]})};
+  });
+
+  await main([path.join(out,'config.json'),out]);
+  assert.equal(fs.existsSync(path.join(out,'plan.json')),true);
+  assert.equal(fs.existsSync(path.join(out,'state.json')),true);
+  assert.equal(read('state.json').configDigest,createHash('sha256').update(JSON.stringify(config)).digest('hex'));
+
+  // Editing programs after dry-run must be rejected before broadcast, even with same owner/chain/mode.
+  const edited={...config,programs:programs.map((p,i)=>i===0?{...p,id:id(99)}:p)};
+  write('config.json',edited);
+  await assert.rejects(main([path.join(out,'config.json'),out,'--broadcast']),/Checkpoint configuration changed/);
+
+  // Tampered plan.json must also be rejected even if state.json matches config.json.
+  write('config.json',config);
+  const tamperedPlan={...read('plan.json'),programs:edited.programs};
+  write('plan.json',tamperedPlan);
+  await assert.rejects(main([path.join(out,'config.json'),out,'--broadcast']),/Checkpoint plan differs from source\/config/);
+
+  // Orphaned plan.json without state.json must fail closed.
+  fs.rmSync(path.join(out,'state.json'));
+  await assert.rejects(main([path.join(out,'config.json'),out,'--broadcast']),/Existing checkpoint artifacts are missing state\.json/);
+});
 test('cast process errors cannot expose endpoint credentials', () => {
   const url = 'https://rpc.example/v2/private-api-key?token=secret-value';
   const text = redactError(`cast call --rpc-url ${url}: private-api-key secret-value`, url);

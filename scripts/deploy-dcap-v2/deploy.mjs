@@ -117,6 +117,8 @@ export async function main(args = process.argv.slice(2)) {
     const checkpoint = () => save(stateFile, state);
     const planFile = path.join(out, 'plan.json');
     const beforeFile = path.join(out, 'before.json');
+    ensure((!fs.existsSync(planFile) && !fs.existsSync(beforeFile)) || fs.existsSync(stateFile),
+      'Existing checkpoint artifacts are missing state.json; inspect run directory');
     const pinned = await rpc('eth_getBlockByNumber', ['finalized', false]);
     ensure(pinned?.number, 'Finalized RPC block required');
     if (config.mode === 'rotate-risc0') {
@@ -136,7 +138,7 @@ export async function main(args = process.argv.slice(2)) {
       const pcs = call(legacyRouter, 'pcsDaoAddr()(address)');
       plan = {mode: config.mode ?? 'full', status: 'TEST_ONLY', chainId: config.chainId, sourceCommit: state.commit, owner: config.owner,
         legacyRouter, legacyFee, p256: call(pcs, 'P256_VERIFIER()(address)'),
-        evaluations: config.evaluations ?? evaluationInventory(pccs), programs: config.programs ?? [], transactions: [],
+        evaluations: config.evaluations ?? evaluationInventory(pccs), programs: structuredClone(config.programs ?? []), transactions: [],
         deploySp1Groth16V6: config.deploySp1Groth16V6 === true};
       if (replace) {
         ensure(plan.programs.every(p => p.backend === 1), 'Replacement config supplies only new RISC Zero programs; SP1 is inherited');
@@ -154,11 +156,19 @@ export async function main(args = process.argv.slice(2)) {
         p.verifier = pendingSp1Verifier;
       }
       validatePlan(plan, {allowPendingVerifier: true});
+      checkpoint();
       save(planFile, plan);
     }
     validatePlan(plan, {allowPendingVerifier: true});
+    const expectedPrograms = (config.programs ?? []).map(p =>
+      config.deploySp1Groth16V6 === true && p.backend === 2 && (!p.verifier || p.verifier === pendingSp1Verifier)
+        ? {...p, verifier: plan.sp1Groth16Verifier ?? pendingSp1Verifier}
+        : p);
     ensure(plan.sourceCommit === state.commit && plan.chainId === config.chainId && same(plan.owner, config.owner)
-      && (plan.mode ?? 'full') === (config.mode ?? 'full'), 'Checkpoint plan differs from source/config');
+      && (plan.mode ?? 'full') === (config.mode ?? 'full')
+      && plan.deploySp1Groth16V6 === (config.deploySp1Groth16V6 === true)
+      && (config.evaluations === undefined || JSON.stringify(plan.evaluations) === JSON.stringify(config.evaluations))
+      && JSON.stringify(plan.programs) === JSON.stringify(expectedPrograms), 'Checkpoint plan differs from source/config');
     validateBuildSources(plan);
     requirePublication(plan, path.join(out, 'readback.json'));
     run('forge', ['build'], evm);

@@ -161,6 +161,7 @@ export async function rotateRiscZero({root, out, config, state, checkpoint, pinn
     const dry = read(path.join(dir, 'dry-run', 'rotate-latest.json'));
     const sequence = verifySequence(dry);
     const nonce = dry.transactions[0].transaction.nonce;
+    checkpoint();
     save(snapshot, {hashes, before, number:pinned.number, hash:pinned.hash, sequence, nonce});
   }
   const source = read(snapshot);
