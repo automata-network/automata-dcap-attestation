@@ -65,8 +65,8 @@ fn main() -> Result<()> {
             .output()?;
         ensure!(
             version.status.success()
-                && String::from_utf8_lossy(&version.stdout).trim() == "risc0-r0vm 3.1.0",
-            "requires r0vm 3.1.0"
+                && String::from_utf8_lossy(&version.stdout).trim() == "risc0-r0vm 3.2.0",
+            "requires r0vm 3.2.0"
         );
         std::fs::create_dir(output)?;
         let absolute = output.canonicalize()?;
@@ -104,7 +104,7 @@ fn main() -> Result<()> {
         serde_json::from_slice::<serde_json::Value>(&std::fs::read(absolute.join("input.json"))?)?;
         let manifest = serde_json::json!({
             "schema": 1, "status": "WITNESS_PREPARED_NOT_PROVEN", "backend": "risc0",
-            "r0vmVersion": "3.1.0", "groth16ImageTag": "risczero/risc0-groth16-prover:v2026-10-20.1",
+            "r0vmVersion": "3.2.0", "groth16ImageTag": "risczero/risc0-groth16-prover:v2026-12-01.1",
             "programId": format!("0x{id}"), "minCheck": minimal, "verifierParameters": parameters.to_string(),
             "journal": format!("0x{}", hex::encode(&expected)),
             "expectedDockerFailure": format!("{error:#}")

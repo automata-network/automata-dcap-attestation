@@ -1006,5 +1006,50 @@
     "X509CRLHelperV2": "0x6Eccb2274bB2C2ebd9EC04f0AA56d1577c73afA0",
     "PCKHelperV2": "0x49ff089cf2f7007de085f208acd4d1edbbad06ca"
   },
-  "currentPromoted": false
+  "currentPromoted": false,
+  "risc0Rotations": [
+    {
+      "sourceCommit": "0169afe36db6e869e3244f1787023abbf3d71b57",
+      "previousManifestSha256": "4678af7033b8de6b2a24ac21e4b2f03311d349b533ef61faa4cb2d8aeaf3d0d6",
+      "frozenSelector": "0xe71e6620",
+      "programs": [
+        {
+          "backend": 1,
+          "minCheck": false,
+          "buildSdkVersion": "3.2.0",
+          "id": "0xee43d29258169032e0771c350f0980955daf6ad0a83abc74b3e6a546ca45d3bd",
+          "verifier": "0x32Db7dc407AC886807277636a1633A1381748DD8",
+          "proofSelector": "0x2f34b762",
+          "buildSourceCommit": "0169afe36db6e869e3244f1787023abbf3d71b57",
+          "artifactSha256": "2d47883eeaa618a5786e917163377c62fa5676913c8b75bba1778f7bb4c6b299",
+          "evidenceSha256": "4785d6f2694cab0f2a9d22b6d45fc611564997856b658ad2220e3b98a8810575"
+        },
+        {
+          "backend": 1,
+          "minCheck": true,
+          "buildSdkVersion": "3.2.0",
+          "id": "0x384db635846246341e51167bf7b9075a08b061c6bb97e7506dbb41f0b0775ffe",
+          "verifier": "0x32Db7dc407AC886807277636a1633A1381748DD8",
+          "proofSelector": "0x2f34b762",
+          "buildSourceCommit": "0169afe36db6e869e3244f1787023abbf3d71b57",
+          "artifactSha256": "011c139c2a47dec16995e108b9d72695dc74038e6d6cd520d9e2529e9699a8bd",
+          "evidenceSha256": "66ce26b0d232f502ae7fdf384a298761b70d99ec2a65bead239c8b01c9ea8df6"
+        }
+      ],
+      "transactions": [
+        "0x4303b15348912f6c44319fb27999e0b8ec8e5f32cfe35ed89d275d55177496cf",
+        "0x3736b8ee37ac0ea70893ec23c12d2c783f2b7cec0f3fc47d93c9d37ba03e3fde",
+        "0x6aa4a862f7a6d6e47ee58c3306e6f2811024e0889770746f633e7d0a5d245dcc",
+        "0x6e8deefe5e971d0b6b519398f3a476f65fee83051b3029a7da870fa2fdccb857",
+        "0x10242344d77a076f97cf0fd7c2e36cbb59907d1a7c05b5c7d265b833ea38e12c",
+        "0x32079fc0f3b74551161f7f92e24fe7048a59adff3bf2207c8342f0ef01249be1",
+        "0x5dfcfcc0d152a9f157a903506ebb796b886257989321858f6ce4646a37ad7dbb"
+      ],
+      "stop": "0x34866EF17DD871DB8865E6f41BCEc8DBc876Ee50",
+      "verifier": "0x1C41Bfb0C782a517B68ac7aD6e737aFE3f85d7d3",
+      "feeBp": "0",
+      "blockNumber": "0x420c7a",
+      "blockHash": "0x68a55139e411d35a8dfc4d5059c3260c6be70ea076f9e96a54f9ad1e235f8fb1"
+    }
+  ]
 }

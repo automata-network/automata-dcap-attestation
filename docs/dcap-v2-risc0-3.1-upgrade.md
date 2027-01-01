@@ -1,5 +1,8 @@
 # RISC Zero 3.1 security upgrade (V2 only)
 
+> **Retired. Historical evidence only.** Do not run this procedure or reuse these
+> receipts, checkpoints or verifier routes. Follow the [3.2 runbook](dcap-v2-risc0-3.2-upgrade.md).
+
 ## Boundary and pins
 
 [GHSA-g6qg-9j8p-7j87](https://github.com/risc0/risc0/security/advisories/GHSA-g6qg-9j8p-7j87)

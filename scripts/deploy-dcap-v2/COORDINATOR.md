@@ -1,23 +1,24 @@
-# V2 deployment coordinator: first deployment or entrypoint replacement
+# V2 deployment coordinator
 
 Implementation under regression. Do not use historical inline-body 2.1 IDs,
 SP1 v5 ELFs or the previously deployed FeeV2 address with this revision.
 SP1 6.8.0 integration and new guest/proof acceptance remain prerequisites for
 enabling SP1 in `programs` for a first deployment. Empty `programs` means raw-only,
-ZK paused, in `full` mode only. Publication is TEST_ONLY; neither mode promotes `current`.
+ZK paused, in `full` mode only. Publication is TEST_ONLY; no mode promotes `current`.
 
 | Mode | Source | Creates | Shared writes |
 | --- | --- | --- | --- |
 | `full` (default) | `deployment/current/CHAIN`, live V1.1 | Entry + Router + PCKHelper + V3/V4/V5; optional SP1 verifier | Storage reader grants for new Router |
 | `replace-entrypoint` | `deployment/v2.0/CHAIN`, live V2 | **Only AutomataDcapAttestationV2** | Existing Router authorizes new entrypoint |
+| `rotate-risc0` | Hoodi V2 with the 3.1 allowlist | None | Only RISC Zero routes and changed IDs in the existing entrypoint |
 
-Use `full` for networks without PPID/PIID V2. Hoodi already has V2 and uses
-`replace-entrypoint`. Shared PCCS DAOs/storage are retained in both modes. Existing
+Use `full` for networks without PPID/PIID V2. For Hoodi follow the
+[3.2 rotation runbook](../../docs/dcap-v2-risc0-3.2-upgrade.md). Shared PCCS DAOs/storage are retained. Existing
 CRL/FMSPC helpers and P-256 are reused; cryptographic verifier addresses are separately
 reviewed. No collateral upsert, helper switch, old permission removal, or live transaction
 occurs implicitly. Pico is local-only.
 
-## Hoodi: replace the entrypoint only
+## Replace the entrypoint only (not the Hoodi 3.2 rotation)
 
 Copy `replace-entrypoint.example.json` to an operator directory **outside the repository**.
 Fill `owner`, the actual Router owner's keystore, and two repaired RISC Zero build records.
@@ -125,7 +126,7 @@ the same Foundry settings when resuming a deployment.
 
 ### Resume after a Foundry array parser failure
 
-Foundry expects `[0xe71e6620,0x4388a21c]`, not JSON-quoted hex elements.
+Foundry expects `[0x2f34b762,0x4388a21c]`, not JSON-quoted hex elements.
 The coordinator formats all script array arguments consistently, including nonempty
 SP1 routes, backend selectors and evaluation numbers.
 
@@ -149,7 +150,7 @@ Program entries follow `publish-v2.mjs`: `backend` (1 RISC Zero, 2 SP1),
 `artifactSha256`, `evidenceSha256`. New builds require the pinned deployment commit or
 an ancestor with unchanged Rust/proving inputs. Each newly enabled backend needs exactly one strict
 default; SP1 requires `buildSdkVersion: "6.8.0"`, and RISC Zero requires
-`buildSdkVersion: "3.1.0"` with `proofSelector: "0xe71e6620"` in its reviewed provenance.
+`buildSdkVersion: "3.2.0"` with `proofSelector: "0x2f34b762"` in its reviewed provenance.
 Each backend may register one distinct minimal ID in addition to the strict
 default. Both must use the reviewed
 verifier and proof selector; that verifier must support the new circuit/proof selector (in particular,

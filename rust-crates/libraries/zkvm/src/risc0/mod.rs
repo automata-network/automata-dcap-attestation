@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn v2_seal_authenticates_image_journal_and_proof() {
         let (seal, image, journal) = fixture(include_str!(
-            "../../../../../evm/lib/risc0-ethereum/contracts/test/TestReceiptV3_1.sol"
+            "../../../../../evm/lib/risc0-ethereum/contracts/test/TestReceiptV3_2.sol"
         ));
         super::verify_v2_seal(&seal, image, &journal).unwrap();
         assert!(super::verify_v2_seal(&seal, super::Digest::ZERO, &journal).is_err());
@@ -78,9 +78,16 @@ mod tests {
 
     #[test]
     fn old_proof_cannot_be_repaired_by_relabeling_its_selector() {
-        let (mut seal, image, journal) = fixture(include_str!(
-            "../../../../../evm/lib/risc0-ethereum/contracts/test/TestReceiptV3_0.sol"
-        ));
+        for source in [
+            include_str!("../../../../../evm/lib/risc0-ethereum/contracts/test/TestReceiptV3_0.sol"),
+            include_str!("../../../../../evm/lib/risc0-ethereum/contracts/test/TestReceiptV3_1.sol"),
+        ] {
+            reject_old_proof(source);
+        }
+    }
+
+    fn reject_old_proof(source: &str) {
+        let (mut seal, image, journal) = fixture(source);
         assert!(super::verify_v2_seal(&seal, image, &journal).is_err());
         use super::Digestible;
         seal[..4].copy_from_slice(
@@ -98,7 +105,7 @@ mod tests {
             &Groth16ReceiptVerifierParameters::default()
                 .digest()
                 .as_bytes()[..4],
-            &[0xe7, 0x1e, 0x66, 0x20],
+            &[0x2f, 0x34, 0xb7, 0x62],
         );
     }
 
@@ -107,6 +114,7 @@ mod tests {
         for selector in [
             [0x73, 0xc4, 0x57, 0xba],
             [0x24, 0x2f, 0x9d, 0x5b],
+            [0xe7, 0x1e, 0x66, 0x20],
             [0xff; 4],
             [0; 4],
         ] {
@@ -115,7 +123,7 @@ mod tests {
             assert!(super::validate_v2_seal(&seal).is_err());
         }
         let mut seal = vec![0; 260];
-        seal[..4].copy_from_slice(&[0xe7, 0x1e, 0x66, 0x20]);
+        seal[..4].copy_from_slice(&[0x2f, 0x34, 0xb7, 0x62]);
         assert!(super::validate_v2_seal(&seal).is_ok());
         for length in [0, 3, 4, 259] {
             assert!(super::validate_v2_seal(&seal[..length]).is_err());

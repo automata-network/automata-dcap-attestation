@@ -146,12 +146,12 @@ contract DcapV2ForkTest is Test {
         universal = vm.envOr(kind == 1 ? "DCAP_RISC0_V2_VERIFIER" : "DCAP_SP1_V2_VERIFIER", universal);
         // Historical collateral forks predate this circuit's deployment. Deploy
         // its real verifier locally; never etch it into a historical address.
-        if (kind == 1 && vm.envOr("DCAP_FORK_DEPLOY_RISC0_V31", false)) {
+        if (kind == 1 && vm.envOr("DCAP_FORK_DEPLOY_RISC0_V32", false)) {
             universal = address(new RiscZeroGroth16Verifier(ControlID.CONTROL_ROOT, ControlID.BN254_CONTROL_ID));
         }
         if (universal.code.length == 0) return;
         fee.setZkVerifierV2(backend, universal);
-        if (kind == 1) fee.addVerifyRoute(backend, 0xe71e6620, universal);
+        if (kind == 1) fee.addVerifyRoute(backend, 0x2f34b762, universal);
         bytes32 id = vm.envOr(kind == 1 ? "DCAP_RISC0_STRICT_ID" : "DCAP_SP1_STRICT_ID", bytes32(0));
         if (id != bytes32(0)) {
             fee.addProgramIdentifierV2(backend, id, false);
@@ -210,7 +210,7 @@ contract DcapV2ForkTest is Test {
             assertEq(staged.programIdentifiersV2(backend).length, 0);
             bytes32 strictId = fee.programIdentifierV2(backend);
             if (strictId != bytes32(0)) {
-                bytes4 selector = backend == ZkCoProcessorType.RiscZero ? bytes4(0xe71e6620) : bytes4(0x4388a21c);
+                bytes4 selector = backend == ZkCoProcessorType.RiscZero ? bytes4(0x2f34b762) : bytes4(0x4388a21c);
                 script.configureV2Backend(owner, staged, backend, strictId, fee.zkVerifierV2(backend), selector);
                 assertEq(staged.programIdentifierV2(backend), strictId);
             }
@@ -237,7 +237,7 @@ contract DcapV2ForkTest is Test {
         address risc0Universal = legacy.zkVerifier(ZkCoProcessorType.RiscZero);
         vm.expectRevert("Configure V2 while paused");
         script.configureV2Backend(
-            owner, staged, ZkCoProcessorType.RiscZero, bytes32(uint256(1)), risc0Universal, 0xe71e6620
+            owner, staged, ZkCoProcessorType.RiscZero, bytes32(uint256(1)), risc0Universal, 0x2f34b762
         );
     }
 

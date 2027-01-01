@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Fresh 3.1 receipts only. Native Mac proving + pinned AMD64 Groth16 setup.
+# Fresh 3.2 receipts only. Native Mac proving + pinned AMD64 Groth16 setup.
 # No remote prover, credentials, deployments or public-chain transactions.
 set -euo pipefail
-[[ $# == 2 ]] || { echo 'Usage: bash risc0-v31-on-mac.sh SOURCE_COMMIT NEW_RESULT_DIR' >&2; exit 2; }
+[[ $# == 3 ]] || { echo 'Usage: bash risc0-v32-on-mac.sh SOURCE_COMMIT NEW_RESULT_DIR HOODI_INPUT_DIR' >&2; exit 2; }
 dcap_repo=$(cd "$(dirname "$0")/../.." && pwd -P)
 source "$dcap_repo/rust-crates/libraries/zkvm/methods/docker/common.sh"
 dcap_commit=$(git -C "$dcap_repo" rev-parse --verify "$1^{commit}")
@@ -10,8 +10,8 @@ dcap_commit=$(git -C "$dcap_repo" rev-parse --verify "$1^{commit}")
 git -C "$dcap_repo" diff --quiet "$dcap_commit" -- rust-crates scripts evm/forge-test/assets/v2/fixtures
 [[ $(uname -s) == Darwin ]] || { echo 'Run on the Mac, not the VM' >&2; exit 2; }
 for tool in docker python3 shasum; do command -v "$tool" >/dev/null; done
-[[ $(cargo risczero --version) == 'cargo-risczero 3.1.0' ]]
-[[ $(r0vm --version) == 'risc0-r0vm 3.1.0' ]]
+[[ $(cargo risczero --version) == 'cargo-risczero 3.2.0' ]]
+[[ $(r0vm --version) == 'risc0-r0vm 3.2.0' ]]
 rustc +1.97.0 --version >/dev/null
 rustc +1.88.0 --version >/dev/null
 test ! -e "$2"
@@ -50,6 +50,10 @@ dcap_finish() {
 printf '%s\n' "$dcap_commit" > "$dcap_result/source-commit.txt"
 mkdir "$dcap_result/strict" "$dcap_result/minimal"
 trap dcap_finish EXIT
+for fixture in ata-sgx-v3 ata-tdx-v4 v5; do
+  cp "$3/$fixture.bin" "$dcap_result/inputs/"
+done
+(cd "$dcap_result/inputs"; shasum -a 256 -c "$dcap_repo/scripts/fork-dcap-v2/hoodi-4323419.sha256")
 cd "$dcap_repo"
 dcap_docker="$dcap_repo/rust-crates/libraries/zkvm/methods/docker"
 for mode in strict minimal; do
@@ -71,9 +75,7 @@ cargo +1.97.0 build --locked --manifest-path rust-crates/Cargo.toml -p automata-
 cargo +1.97.0 build --locked --manifest-path rust-crates/Cargo.toml -p dcap-rs --example v2_fixture \
   2>&1 | tee "$dcap_result/input-build.log"
 dcap_bin="$CARGO_TARGET_DIR/debug/examples"
-for fixture in ata-sgx-v3 ata-tdx-v4 v5; do
-  "$dcap_bin/v2_fixture" export "evm/forge-test/assets/v2/fixtures/$fixture.json" "$dcap_result/inputs/$fixture.bin"
-done
+# The frozen Alibaba sample is a separate policy control, not a Hoodi proof input.
 "$dcap_bin/v2_fixture" export evm/forge-test/assets/v2/fixtures/alibaba-v5.json \
   "$dcap_result/inputs/alibaba-v5.bin" --minimal
 (cd "$dcap_result"; repro_sha256 programs/* inputs/* > inputs.sha256)
@@ -85,7 +87,9 @@ for mode in strict minimal; do
     run="$dcap_result/$mode/$fixture"
     mkdir "$run"
     input="$dcap_result/inputs/$fixture.bin"
+    echo "[$mode/$fixture] Negative controls intentionally panic. Expect native_and_guest=PASS."
     "$dcap_bin/risc0_v2_execute" "$program" "$input" ${args[@]+"${args[@]}"} --negative 2>&1 | tee "$run/execute.log"
+    echo "[$mode/$fixture] Starting CPU proving. Long quiet periods are expected."
     "$dcap_bin/risc0_v2_prove_local" "$program" "$input" "$run/composite.bin" ${args[@]+"${args[@]}"} 2>&1 | tee "$run/prove.log"
     "$dcap_bin/risc0_v2_compress_local" "$program" "$input" "$run/composite.bin" "$run/succinct" succinct ${args[@]+"${args[@]}"} \
       2>&1 | tee "$run/compress.log"

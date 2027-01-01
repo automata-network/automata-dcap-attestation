@@ -1,8 +1,9 @@
 # Compact V2 deployment
 
-Use the current one-command [coordinator](COORDINATOR.md). It supports the
-two deployment modes: `full` for first V2 deployment, and `replace-entrypoint`
-for existing V2 networks such as Hoodi. The latter deploys only the entrypoint,
+Use the [coordinator](COORDINATOR.md). **Hoodi RISC Zero 3.2 uses
+[`rotate-risc0`](../../docs/dcap-v2-risc0-3.2-upgrade.md), with zero new deployments.**
+Use `full` for first V2 deployment, and `replace-entrypoint`
+only for a change to V2 contract code. The latter deploys only the entrypoint,
 preserves all live SP1 configuration, and reuses the existing V2 Router/helpers/verifiers.
 See `coordinator.example.json` and `replace-entrypoint.example.json` respectively.
 Deployment/readback does not replace guest/proof acceptance.
@@ -118,11 +119,11 @@ open, so a later restoration of restrictions cannot silently break V2.
 
 Register only reviewed compact V2 program IDs; do not migrate historical IDs or
 proof routes. `configureV2Backend` sets the strict default and explicitly registers
-the supplied reviewed proof selector (this release uses `0xe71e6620` for RISC Zero): setting the default verifier
+the supplied reviewed proof selector (this release uses `0x2f34b762` for RISC Zero): setting the default verifier
 alone is insufficient, because RISC Zero has no selector fallback. The enable
 stage and publisher check this route. SP1 retains its existing fallback behavior.
 Use `configureMinimalProgram` for a separately reviewed minimal ID, without
-changing the strict default. See the [RISC Zero upgrade runbook](../../docs/dcap-v2-risc0-3.1-upgrade.md)
+changing the strict default. See the [RISC Zero upgrade runbook](../../docs/dcap-v2-risc0-3.2-upgrade.md)
 for release pins, owner route management and the Sepolia V1.1 disable script.
 
 For each supported backend, while paused:

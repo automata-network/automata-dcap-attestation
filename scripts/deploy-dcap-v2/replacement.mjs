@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {rejectedSelectors} from './risc0-release.mjs';
 
 const ensure = (ok, message) => { if (!ok) throw new Error(message); };
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
@@ -138,7 +139,7 @@ export async function verifyReplacement(p, before, rpc) {
   ensure(same(await rpc.route(target, 2, before.migration.sp1.selector), before.migration.sp1.verifier), 'SP1 v6 route mismatch');
   for (const route of before.migration.sp1.routes) ensure(same(await rpc.route(target, 2, route.selector), route.verifier),
     'SP1 route/freeze was not preserved');
-  for (const selector of ['0x00000000', '0x73c457ba', '0xbb001d44', '0x242f9d5b', '0x8b38038c']) {
+  for (const selector of rejectedSelectors) {
     ensure(same(await rpc.route(target, 1, selector), '0x' + '0'.repeat(40)), 'Unapproved RISC Zero route/fallback');
   }
   return {runtimeSha256: {...before.migration.runtimeSha256,
