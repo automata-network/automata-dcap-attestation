@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {createReadbackRpc, validatePrograms, validateBuildSources} from './publish-v2.mjs';
 import {digest, frozenRoute, registryHashes} from './replacement.mjs';
 import {risc0Release as release} from './risc0-release.mjs';
+import {rotationActions, rotationProgress, confirmedAttempts, simulateRemaining, sendRemaining} from './rotation-calls.mjs';
 
 const lower = value => value.toLowerCase();
 const equal = (x, y, message) => assert.equal(lower(x), lower(y), message);
@@ -80,7 +81,7 @@ export function checkRotation(config, manifest) {
   return {previous, next};
 }
 
-export async function readRotation(manifest, rpc, programs, rotated) {
+export async function readRotation(manifest, rpc, programs, rotated, frozen = rotated, defaultProgram = ids(programs)[0]) {
   const {contracts, owner} = manifest.plan;
   const entry = contracts.AutomataDcapAttestationV2;
   const router = programs[0].verifier;
@@ -99,7 +100,7 @@ export async function readRotation(manifest, rpc, programs, rotated) {
   }
   const sp1 = manifest.migratedSp1;
   for (const [backend, expected, defaultId, verifier] of [
-    [1, programs, ids(programs)[0], router], [2, sp1.programs, sp1.defaultId, sp1.verifier],
+    [1, programs, defaultProgram, router], [2, sp1.programs, sp1.defaultId, sp1.verifier],
   ]) {
     equal(await call('zkVerifierV2(uint8)', 'address', backend), verifier);
     equal(await call('programIdentifierV2(uint8)', 'bytes32', backend), defaultId);
@@ -113,9 +114,10 @@ export async function readRotation(manifest, rpc, programs, rotated) {
   const events = await rpc.routeEvents(entry, receipt.blockNumber);
   assert.ok(events.every(e => !e.removed && e.backend === 1), 'Unexpected route changes on Hoodi');
   const expected = [[release.previous, lower(router)]];
-  if (rotated) expected.push([release.previous, frozenRoute], [release.selector, lower(router)]);
+  if (frozen) expected.push([release.previous, frozenRoute]);
+  if (rotated) expected.push([release.selector, lower(router)]);
   assert.deepEqual(events.map(e => [lower(e.selector), lower(e.verifier)]), expected, 'Unexpected route history');
-  equal(await rpc.route(entry, 1, release.previous), rotated ? frozenRoute : router);
+  equal(await rpc.route(entry, 1, release.previous), frozen ? frozenRoute : router);
   equal(await rpc.route(entry, 1, release.selector), rotated ? router : zero);
   equal(await rpc.route(entry, 1, '0x00000000'), zero, 'Unexpected fallback');
   const stop = await rpc.call(router, 'verifiers(bytes4)', 'address', release.selector);
@@ -160,43 +162,75 @@ export async function rotateRiscZero({root, out, config, state, checkpoint, pinn
     const sequence = verifySequence(dry);
     const nonce = dry.transactions[0].transaction.nonce;
     save(snapshot, {hashes, before, number:pinned.number, hash:pinned.hash, sequence, nonce});
-    if (!live) {
-      console.log('PREFLIGHT/SIMULATION ONLY. No transaction or registry publication.');
-      return;
-    }
   }
   const source = read(snapshot);
   assert.deepEqual(source.hashes, hashes, 'V2 registry changed');
   assert.equal((await rpc('eth_getBlockByNumber', [source.number,false])).hash, source.hash);
-  if (!state.stages.rotation) {
-    assert.ok(live && (!state.running || (state.running === 'rotation' && resume)),
-      'Inspect interrupted broadcast before using --broadcast --resume');
-    const signer = Object.entries(config.accounts ?? {}).find(([address]) => lower(address) === lower(config.owner))?.[1];
-    assert.ok(signer, 'Owner keystore required');
-    assert.equal(await rpc('eth_getCode', [config.owner, pinned.number]), '0x', 'External signer required');
-    if (resume) {
-      assert.ok(fs.existsSync(latest), 'Missing interrupted broadcast; inspect owner nonce and receipts');
-      assert.equal(verifySequence(read(latest)), state.sequence, 'Interrupted transaction sequence differs');
-      assert.equal(source.sequence, state.sequence, 'Checkpoint changed');
+  const dry = read(path.join(dir, 'dry-run', 'rotate-latest.json'));
+  assert.equal(verifySequence(dry), source.sequence, 'Original dry run changed');
+  if (state.sequence) assert.equal(state.sequence, source.sequence, 'Checkpoint changed');
+  const actions = rotationActions(previous,next);
+  actions.forEach(({input},i)=>{
+    const tx = dry.transactions[i].transaction;
+    equal(tx.input,input,'Unexpected rotation calldata');
+    assert.equal(BigInt(tx.nonce),BigInt(source.nonce)+BigInt(i),'Unexpected original nonce');
+  });
+  const plan = {actions,source,entry,owner:config.owner,chainId:config.chainId};
+  // Legacy Forge runs may omit mined reverts from receipts. Only import
+  // contiguous hashes from the original, nonce-bound broadcast, once.
+  if (!state.attempts) {
+    state.attempts = [];
+    if (state.running || state.stages.rotation) {
+      assert.equal(state.sequence,source.sequence);
+      const result = read(latest);
+      assert.equal(verifySequence(result),source.sequence,'Interrupted sequence differs');
+      for (const [i,t] of result.transactions.entries()) {
+        if (t.hash == null) continue;
+        assert.equal(i,state.attempts.length,'Gap in broadcast hashes');
+        state.attempts.push(t.hash);
+      }
     }
-    const address = execFileSync('cast', ['wallet','address','--account',signer],
-      {encoding:'utf8',stdio:['inherit','pipe','inherit']}).trim();
-    equal(address, config.owner, 'Keystore owner mismatch');
-    if (!resume) await requireIdleOwner(rpc, config.owner, source.nonce);
-    state.sequence = source.sequence;
-    state.running = 'rotation';
-    checkpoint();
-    run('forge', [...args, '--broadcast', '--slow', '--account', signer, ...(resume ? ['--resume'] : [])], evm, env);
-    const result = read(latest);
-    assert.equal(verifySequence(result), state.sequence, 'Unexpected broadcast transactions');
-    state.transactions = result.transactions.map(t => t.hash);
+  }
+  let progress = await confirmedAttempts(rpc,plan,state.attempts);
+  if (!state.stages.rotation) {
+    assert.ok(!state.running || resume, 'Use --resume to inspect the interrupted rotation');
+    if (progress.successful.length < actions.length) {
+      const block = await rpc('eth_getBlockByNumber',['latest',false]);
+      const current = rotationProgress(previous,actions,progress.successful.length);
+      const view = createReadbackRpc(rpc,block);
+      assert.equal(await view.code(config.owner),'0x','External signer required');
+      assert.deepEqual(await readRotation(manifest,view,current.programs,current.rotated,
+        current.frozen,current.defaultProgram),source.before,'Verifier or fee changed');
+      await requireIdleOwner(rpc,config.owner,progress.nonce);
+      const estimates = await simulateRemaining(rpc,plan,progress,block);
+      console.log('Canonical receipts:',progress.successful.length,'successful,',progress.failed.length,'failed');
+      for (const {action,nonce,gas,limit} of estimates) {
+        console.log('Hoodi simulation:',String(nonce),action.name,'gas',String(gas),'buffered',String(limit));
+      }
+      if (!live) {
+        console.log('PREFLIGHT/SIMULATION ONLY. No transaction or registry publication.');
+        return;
+      }
+      const signer = Object.entries(config.accounts ?? {}).find(([address]) => lower(address) === lower(config.owner))?.[1];
+      state.sequence = source.sequence;
+      state.running = 'rotation';
+      checkpoint();
+      await sendRemaining({rpc,plan,estimates,signer,url,idle:requireIdleOwner,remember:hash=>{
+        state.attempts.push(hash);
+        checkpoint();
+      }});
+      progress = await confirmedAttempts(rpc,plan,state.attempts);
+    }
+    assert.ok(live,'All actions mined; use --broadcast --resume for readback only');
+    assert.equal(progress.successful.length,actions.length);
+    state.transactions = progress.successful;
     state.stages.rotation = true;
     delete state.running;
     checkpoint();
   }
   assert.ok(live, 'Use --broadcast to finalize a sent rotation');
-  assert.equal(verifySequence(read(latest)), state.sequence, 'Changed broadcast');
-  assert.deepEqual(read(latest).transactions.map(t => t.hash), state.transactions);
+  assert.equal(progress.successful.length,actions.length);
+  assert.deepEqual(progress.successful,state.transactions);
   const final = await finalizedRotation(rpc, state.transactions, config.owner, entry, source.number);
   if (!final) {
     console.log('WAIT_FINALIZATION: rerun --broadcast later. Completed rotation will not be resent.');

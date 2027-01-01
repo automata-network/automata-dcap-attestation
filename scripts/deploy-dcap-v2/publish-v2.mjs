@@ -105,7 +105,8 @@ export function createRpcRequest(url, fetchImpl = fetch) {
   let id = 0;
   return async (method, params = [], context = '') => {
     ensure(['eth_chainId', 'eth_getBlockByNumber', 'eth_getCode', 'eth_call', 'eth_getStorageAt',
-      'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getLogs'].includes(method), 'Read-only RPC required');
+      'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getLogs',
+      'eth_gasPrice', 'eth_estimateGas', 'eth_simulateV1'].includes(method), 'Read-only RPC required');
     const target = method === 'eth_call'
       ? ` to=${params[0]?.to} selector=${params[0]?.data?.slice(0, 10)} block=${params[1]}`
       : '';
