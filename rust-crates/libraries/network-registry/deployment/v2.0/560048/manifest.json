@@ -1010,7 +1010,22 @@
   "risc0Rotations": [
     {
       "sourceCommit": "0169afe36db6e869e3244f1787023abbf3d71b57",
+      "coordinatorCommit": "c5e5c6ff6b75bfd1fbe870038a0014a9666452d6",
+      "signedCoordinatorCommit": "de6d0d56311056eb3d65e23fcc90c7f24c7e2b11",
+      "coordinatorTree": "a50c601cff61d11c2f383bc79e6585ebbc260225",
       "previousManifestSha256": "4678af7033b8de6b2a24ac21e4b2f03311d349b533ef61faa4cb2d8aeaf3d0d6",
+      "failedAttempts": [
+        {
+          "transactionHash": "0x9b7ac45644645eb751116108f53c3b7eef63bf025b5cfd4df08ff0752345531f",
+          "nonce": "0x12c",
+          "action": "addProgramIdentifierV2",
+          "status": "0x0",
+          "blockNumber": "0x420c0e",
+          "blockHash": "0xd0dc89dbc14c4aedddd7c43d20c9f517615a60e04ae4d59240f7323598661f39",
+          "gasLimit": "0x215da",
+          "gasUsed": "0x215da"
+        }
+      ],
       "frozenSelector": "0xe71e6620",
       "programs": [
         {

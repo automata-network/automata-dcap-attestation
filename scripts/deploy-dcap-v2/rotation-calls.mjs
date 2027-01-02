@@ -42,7 +42,7 @@ export function rotationProgress(previous, actions, count) {
 // reorgs, other senders and out-of-order transactions are never retried blindly.
 export async function confirmedAttempts(rpc, plan, hashes) {
   const {owner, entry, chainId, actions, source} = plan;
-  assert.equal(new Set(hashes).size, hashes.length, 'Duplicate transaction hash');
+  assert.equal(new Set(hashes.map(lower)).size, hashes.length, 'Duplicate transaction hash');
   const successful = [], failed = [];
   let nonce = BigInt(source.nonce);
   for (const hash of hashes) {
@@ -69,7 +69,18 @@ export async function confirmedAttempts(rpc, plan, hashes) {
     assert.equal((await rpc('eth_getBlockByNumber',[receipt.blockNumber,false])).hash,receipt.blockHash);
     const status = BigInt(receipt.status);
     assert.ok(status===0n || status===1n);
-    (status===1n ? successful : failed).push(hash);
+    if (status === 1n) successful.push(hash);
+    else {
+      // Record only canonical, public fields. A failed receipt alone does not
+      // distinguish an out-of-gas error from other causes of a revert.
+      assert.match(receipt.blockHash, /^0x[0-9a-f]{64}$/i);
+      assert.ok(BigInt(receipt.gasUsed) > 0n && BigInt(receipt.gasUsed) <= BigInt(tx.gas), 'Invalid failed attempt gas');
+      failed.push({
+        transactionHash:hash, nonce:hex(nonce), action:action.name, status:hex(status),
+        blockNumber:hex(receipt.blockNumber), blockHash:receipt.blockHash,
+        gasLimit:hex(tx.gas), gasUsed:hex(receipt.gasUsed)
+      });
+    }
     nonce++;
   }
   return {successful,failed,nonce};

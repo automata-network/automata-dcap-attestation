@@ -41,14 +41,22 @@ export async function requireIdleOwner(rpc, owner, nonce) {
   }
 }
 
-export async function finalizedRotation(rpc, hashes, owner, entry, sourceNumber) {
+export async function finalizedRotation(rpc, hashes, owner, entry, sourceNumber, failedAttempts = []) {
   const final = await rpc('eth_getBlockByNumber', ['finalized', false]);
-  assert.equal(new Set(hashes).size, hashes.length);
-  for (const hash of hashes) {
+  const failed = new Map(failedAttempts.map(a => [a.transactionHash, a]));
+  const attempts = [...hashes, ...failed.keys()];
+  assert.equal(new Set(attempts.map(lower)).size, hashes.length + failedAttempts.length, 'Duplicate attempt');
+  for (const hash of attempts) {
     assert.match(hash, /^0x[0-9a-f]{64}$/i);
     const receipt = await rpc('eth_getTransactionReceipt', [hash]);
     equal(receipt.transactionHash, hash);
-    assert.equal(BigInt(receipt.status), 1n);
+    const failure = failed.get(hash);
+    assert.equal(BigInt(receipt.status), failure ? 0n : 1n);
+    if (failure) {
+      equal(receipt.blockHash, failure.blockHash);
+      assert.equal(BigInt(receipt.blockNumber), BigInt(failure.blockNumber));
+      assert.equal(BigInt(receipt.gasUsed), BigInt(failure.gasUsed));
+    }
     equal(receipt.from, owner);
     equal(receipt.to, entry);
     assert.ok(BigInt(receipt.blockNumber) > BigInt(sourceNumber));
@@ -232,7 +240,7 @@ export async function rotateRiscZero({root, out, config, state, checkpoint, pinn
   assert.ok(live, 'Use --broadcast to finalize a sent rotation');
   assert.equal(progress.successful.length,actions.length);
   assert.deepEqual(progress.successful,state.transactions);
-  const final = await finalizedRotation(rpc, state.transactions, config.owner, entry, source.number);
+  const final = await finalizedRotation(rpc, state.transactions, config.owner, entry, source.number, progress.failed);
   if (!final) {
     console.log('WAIT_FINALIZATION: rerun --broadcast later. Completed rotation will not be resent.');
     return;
@@ -240,7 +248,8 @@ export async function rotateRiscZero({root, out, config, state, checkpoint, pinn
   const after = await readRotation(manifest, createReadbackRpc(rpc, final), next, true);
   assert.deepEqual(after, source.before, 'Verifier or fee changed during rotation');
   assert.deepEqual(registryHashes(directory), hashes);
-  const record = {sourceCommit:state.commit, previousManifestSha256:hashes['manifest.json'],
+  const record = {sourceCommit:state.commit, coordinatorCommit:state.coordinatorCommit,
+    previousManifestSha256:hashes['manifest.json'], failedAttempts:progress.failed,
     frozenSelector:release.previous, programs:next, transactions:state.transactions, ...after,
     blockNumber:final.number, blockHash:final.hash};
   save(path.join(out,'readback.json'), record);

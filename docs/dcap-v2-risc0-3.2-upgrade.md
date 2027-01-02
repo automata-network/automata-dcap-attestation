@@ -1,5 +1,9 @@
 # RISC Zero 3.2 — Hoodi V2
 
+**Completed on Hoodi only.** See the [sanitized proof acceptance and recovery log](evidence/dcap-v2/hoodi-risc0-3.2.md).
+The operator steps below describe the historical one-time rotation. Do not
+repeat it on the already upgraded deployment or use it for another network.
+
 Rebuild from signed inputs. Do **not** accept or compress old receipts, reuse old
 checkpoints, or carry forward attestations verified only by an affected circuit.
 See [zkVM advisory](https://github.com/risc0/risc0/security/advisories/GHSA-2hwm-f3w3-mqh4)
@@ -82,7 +86,9 @@ caffeinate -i bash scripts/fork-dcap-v2/risc0-v32-on-mac.sh \
 ```
 
 The runner checks all three input digests before Docker builds. It compares
-two clean builds per mode, derives native image IDs, executes negative controls,
+two clean builds per mode and uses the verified archive's ELF and native image ID.
+It stops before proving if a mode is mislabeled or an ID is missing, malformed,
+zero or identical to the other mode's ID. It executes negative controls,
 then serially proves, compresses, wraps and verifies six Groth16 receipts.
 Guest panics followed by `native_and_guest=PASS` are expected negative controls.
 CPU proving can be quiet for a long time. Return `result/return.tar.gz` privately
@@ -129,8 +135,12 @@ export DCAP_RUN=/absolute/new/private-run-directory
 node scripts/deploy-dcap-v2/deploy.mjs "$DCAP_CONFIG" "$DCAP_RUN"
 ```
 
-This command only simulates. Review the finalized snapshot and isolated
+This command only simulates. Review the configuration digest in `state.json`, finalized snapshot and isolated
 `broadcast/RotateRiscZeroV2.s.sol/560048/dry-run/rotate-latest.json`.
+Keep the same configuration for broadcast. Use an RPC that supports ordered
+`eth_simulateV1` calls and per-transaction `eth_estimateGas`; do not reuse Forge
+gas limits. The coordinator uses the higher estimate plus a 30% buffer, with
+a per-call budget of 1,000,000 gas.
 The script permanently freezes `0xe71e6620`, adds only changed IDs, selects
 the new strict default before removing superseded IDs, then adds `0x2f34b762`
 to the same official router. No global pause, SP1 changes or PCCS writes.
@@ -140,8 +150,13 @@ Only the operator may append `--broadcast` to that command after approval.
 On `WAIT_FINALIZATION`, repeat with `--broadcast` and the same directory, not
 `--resume`. For an interrupted send inspect receipts, nonces and the isolated
 Foundry files first; use `--broadcast --resume` only for a confirmed incomplete
-matching sequence. Never discard checkpoints or restart blindly.
+matching sequence. A mined revert consumes its nonce, not the action. The script
+reconciles all attempted hashes with canonical transactions and receipts before
+resuming. Never discard checkpoints or restart blindly.
 After finalized readback, only `deployment/v2.0/560048/manifest.json` receives
 an appended `risc0Rotations` record. Its last record supersedes the original
-`plan.programs` for RISC Zero. Addresses, original deployment transactions, SP1
+`plan.programs` for RISC Zero. The record distinguishes `sourceCommit` from the
+publication tooling's `coordinatorCommit` and separates successful `transactions`
+from finalized `failedAttempts`. Nonce, status, block and gas quantities use RPC hex.
+Addresses, original deployment transactions, SP1
 provenance, `current`, V1.1 and the PCCS repository are unchanged.

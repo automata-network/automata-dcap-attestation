@@ -140,13 +140,13 @@ function interrupted() {
   const actions = rotationActions(previous,next);
   const plan = {owner:config.owner,entry:addr(2),chainId:560048,actions,source:{number:4,nonce:299}};
   const hashes = [id(80),id(81),id(82)];
-  const txs = hashes.map((hash,i)=>({hash,from:plan.owner,to:plan.entry,value:'0x0',
+  const txs = hashes.map((hash,i)=>({hash,from:plan.owner,to:plan.entry,value:'0x0',gas:'0x215da',
     chainId:'0x88bb0',nonce:299+i,input:actions[i===0?0:1].input,blockNumber:6+i,blockHash:id(i+6)}));
-  const receipts = txs.map((tx,i)=>({...tx,transactionHash:tx.hash,status:i===1?'0x0':'0x1'}));
+  const receipts = txs.map((tx,i)=>({...tx,transactionHash:tx.hash,status:i===1?'0x0':'0x1',gasUsed:'0x215da'}));
   const rpc = async (method,[arg])=>{
     if (method==='eth_getTransactionByHash') return txs[hashes.indexOf(arg)];
     if (method==='eth_getTransactionReceipt') return receipts[hashes.indexOf(arg)];
-    if (method==='eth_getBlockByNumber') return {hash:id(arg)};
+    if (method==='eth_getBlockByNumber') return arg==='finalized' ? {number:8,hash:id(8)} : {hash:id(arg)};
     throw Error(method);
   };
   return {rpc,hashes,plan,txs,receipts,previous,next};
@@ -165,10 +165,12 @@ test('partial readback requires a frozen old route and no new route',async()=>{
 test('recovery consumes a reverted nonce, not the failed action, and preserves the successful freeze',async()=>{
   const {rpc,hashes,plan,previous,next}=interrupted();
   const partial=await confirmedAttempts(rpc,plan,hashes.slice(0,2));
-  assert.deepEqual(partial,{successful:[hashes[0]],failed:[hashes[1]],nonce:301n});
+  const failed = [{transactionHash:hashes[1], nonce:'0x12c', action:'addProgramIdentifierV2',
+    status:'0x0', blockNumber:'0x7', blockHash:id(7), gasLimit:'0x215da', gasUsed:'0x215da'}];
+  assert.deepEqual(partial,{successful:[hashes[0]],failed,nonce:301n});
   assert.equal(plan.actions[partial.successful.length].name,'addProgramIdentifierV2');
   const progress=await confirmedAttempts(rpc,plan,hashes);
-  assert.deepEqual(progress,{successful:[hashes[0],hashes[2]],failed:[hashes[1]],nonce:302n});
+  assert.deepEqual(progress,{successful:[hashes[0],hashes[2]],failed,nonce:302n});
   const snapshot = count => rotationProgress(previous,plan.actions,count);
   assert.deepEqual(snapshot(1),{programs:previous,defaultProgram:previous[0].id,frozen:true,rotated:false});
   assert.deepEqual(snapshot(2).programs,[...previous,next[0]]);
@@ -177,6 +179,26 @@ test('recovery consumes a reverted nonce, not the failed action, and preserves t
   assert.deepEqual(snapshot(6).programs,next);
   assert.equal(snapshot(6).rotated,false);
   assert.equal(snapshot(7).rotated,true);
+});
+
+test('publication rechecks reverted attempts separately from successful actions',async()=>{
+  const {rpc,hashes,plan,receipts}=interrupted();
+  const {successful,failed}=await confirmedAttempts(rpc,plan,hashes);
+  const check=(failures=failed)=>finalizedRotation(rpc,successful,plan.owner,plan.entry,plan.source.number,failures);
+  assert.deepEqual(await check(),{number:8,hash:id(8)});
+  await assert.rejects(check([...failed,...failed]),/Duplicate attempt/);
+  await assert.rejects(check([{...failed[0],transactionHash:successful[0]}]),/Duplicate attempt/);
+  for (const edit of [{status:'0x1'}, {gasUsed:1}, {blockHash:id(90)}, {blockNumber:6}]) {
+    const saved=receipts[1];
+    receipts[1]={...saved,...edit};
+    await assert.rejects(check());
+    receipts[1]=saved;
+  }
+  // Only the freeze is finalized, not the subsequent failed registration.
+  const pending=(method,args)=>args[0]==='finalized' ? {number:6,hash:id(6)} : rpc(method,args);
+  assert.equal(await finalizedRotation(pending,successful.slice(0,1),plan.owner,plan.entry,4,failed),null);
+  receipts[1].gasUsed='0x215db';
+  await assert.rejects(confirmedAttempts(rpc,plan,hashes),/Invalid failed attempt gas/);
 });
 
 test('refuse missing receipts, reorgs, nonce gaps, duplicate hashes and changed transactions',async()=>{

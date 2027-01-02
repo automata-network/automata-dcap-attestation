@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {validatePlan, validateBuildSources, validateDeploymentSource, makeDocuments, updatePccsDeployment, readLegacy, verifyNew, createRpcRequest, pendingSp1Verifier, readBuildArtifact, requireNewPublication, requirePublication} from './publish-v2.mjs';
@@ -39,6 +41,39 @@ test('build provenance survives tooling-only commits but changed Rust/proving in
   assert.ok(commands[1].includes('rust-crates')&&commands[1].includes('scripts/fork-dcap-v2'));
   assert.ok(commands[1].includes(':(exclude)rust-crates/libraries/network-registry/deployment'));
   for(const failure of ['merge-base','diff']) assert.throws(()=>validateBuildSources(p,(bin,args)=>{if(args[0]===failure) throw Error('changed');}),/never relabel/);
+});
+test('real Git path filters exempt only Mac orchestration and its test, not guest or proof inputs', t => {
+  const cwd = fs.mkdtempSync(path.join(tmpdir(), 'dcap-provenance-'));
+  t.after(() => fs.rmSync(cwd, {recursive:true, force:true}));
+  // Never inherit a hook's GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE.
+  const git = (...args) => execFileSync('git', args, {cwd, stdio:'pipe', env:{PATH:process.env.PATH}});
+  git('init', '-q');
+  const source = 'a'.repeat(40);
+  const p = {sourceCommit:'b'.repeat(40), programs:[{buildSourceCommit:source}]};
+  // Use an unborn index to exercise the exact production pathspecs without commits.
+  const check = () => validateBuildSources(p, (_, args) => {
+    if (args[0] === 'merge-base') return;
+    git('diff', '--cached', '--exit-code', ...args.slice(args.indexOf('--')));
+  });
+  const stage = name => {
+    const file = path.join(cwd, name);
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, 'changed');
+    git('add', '--force', '--', name);
+  };
+  stage('scripts/fork-dcap-v2/risc0-v32-on-mac.sh');
+  stage('scripts/fork-dcap-v2/risc0-v32-on-mac.test.mjs');
+  stage('rust-crates/libraries/network-registry/deployment/v2.0/560048/manifest.json');
+  check();
+  assert.equal(p.programs[0].buildSourceCommit,source);
+  for (const name of ['rust-crates/Cargo.lock','rust-crates/libraries/zkvm/methods/risc0/guest/src/main.rs',
+    'rust-crates/libraries/zkvm/methods/docker/reproduce-official.sh','scripts/fork-dcap-v2/hoodi-4323419.sha256',
+    'scripts/fork-dcap-v2/risc0-groth16-mac.sh','scripts/fork-dcap-v2/risc0-v32-on-mac.sh.extra']) {
+    stage(name);
+    assert.throws(check, /never relabel/);
+    git('rm', '--cached', '--quiet', '--', name);
+  }
+  check();
 });
 test('replacement publication pins source files and refuses prior archive/report collisions',t=>{
   const exists=t.mock.method(fs,'existsSync',()=>false);

@@ -63,8 +63,13 @@ export function validateBuildSources(p, execute = execFileSync) {
   for (const commit of new Set(p.programs.map(program => program.buildSourceCommit))) {
     try {
       execute('git', ['merge-base', '--is-ancestor', commit, p.sourceCommit], {cwd: root, stdio: 'pipe'});
+      // The Mac driver consumes the paired builds; neither it nor its mock test
+      // is a guest build input. Keep the Docker harness, locks, pinned fixture
+      // digests and Groth16 scripts covered. This never changes buildSourceCommit.
       execute('git', ['diff', '--exit-code', commit, p.sourceCommit, '--', 'rust-crates',
-        ':(exclude)rust-crates/libraries/network-registry/deployment', 'scripts/fork-dcap-v2'], {cwd: root, stdio: 'pipe'});
+        ':(exclude)rust-crates/libraries/network-registry/deployment', 'scripts/fork-dcap-v2',
+        ':(exclude,literal)scripts/fork-dcap-v2/risc0-v32-on-mac.sh',
+        ':(exclude,literal)scripts/fork-dcap-v2/risc0-v32-on-mac.test.mjs'], {cwd: root, stdio: 'pipe'});
     } catch {
       throw new Error(`Build ${commit} is not an ancestor with unchanged Rust/proving inputs; use reviewed new artifacts, never relabel provenance`);
     }

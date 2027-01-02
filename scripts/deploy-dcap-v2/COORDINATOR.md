@@ -12,8 +12,9 @@ ZK paused, in `full` mode only. Publication is TEST_ONLY; no mode promotes `curr
 | `replace-entrypoint` | `deployment/v2.0/CHAIN`, live V2 | **Only AutomataDcapAttestationV2** | Existing Router authorizes new entrypoint |
 | `rotate-risc0` | Hoodi V2 with the 3.1 allowlist | None | Only RISC Zero routes and changed IDs in the existing entrypoint |
 
-Use `full` for networks without PPID/PIID V2. For Hoodi follow the
-[3.2 rotation runbook](../../docs/dcap-v2-risc0-3.2-upgrade.md). Shared PCCS DAOs/storage are retained. Existing
+Use `full` for networks without PPID/PIID V2. The Hoodi
+[3.2 rotation](../../docs/dcap-v2-risc0-3.2-upgrade.md) is complete; do not repeat it.
+Shared PCCS DAOs/storage are retained. Existing
 CRL/FMSPC helpers and P-256 are reused; cryptographic verifier addresses are separately
 reviewed. No collateral upsert, helper switch, old permission removal, or live transaction
 occurs implicitly. Pico is local-only.
@@ -84,8 +85,12 @@ Commit the implementation first and pin guest provenance before broadcast. Keep
 run directories and large local evidence outside the checkout; the coordinator refuses
 uncommitted/untracked implementation files. If only deployment tooling changed after a
 guest build, preserve its original `buildSourceCommit`: the coordinator permits an
-ancestor only after checking that Rust source/locks and proving scripts are unchanged
-(deployment registry records are excluded). Otherwise it requires new reviewed artifacts.
+ancestor only after checking that Rust source/locks, the Docker builder and proof
+inputs are unchanged. Deployment registry records, the Mac orchestration driver
+(`risc0-v32-on-mac.sh`) and its mock test are excluded from this comparison.
+Pinned input digests and Groth16 scripts remain covered. This check is for
+artifact provenance, not acceptance of new proofs or permission to change
+an interrupted deployment's checkout. Changed build inputs require new reviewed artifacts.
 Never relabel an old ELF's source commit to pass validation. Inherited SP1 IDs are separately
 recorded as existing on-chain permissions, not newly built/reviewed programs.
 
@@ -103,6 +108,11 @@ recorded as existing on-chain permissions, not newly built/reviewed programs.
    owner is required per distinct resolver; replacement needs the actual Router owner.
    Multisig/unknown owners block broadcast before deployment; arrange the external
    authorization workflow rather than substituting a deployer signer.
+   Preflight pins the configuration (including account aliases) in `state.json`
+   before writing the plan or snapshot. If configuration changes before any
+   transaction is sent, start preflight in a new directory. If broadcast has
+   started, preserve the original directory and reconcile receipts before resuming.
+   Never recreate a missing `state.json` from an orphaned plan or snapshot.
 3. Execute the same command with `--broadcast`. It simulates each new stage,
    broadcasts, checkpoints deployment and configuration, waits for finalized
    receipts (returns `WAIT_FINALIZATION` if not yet final), verifies source, then
@@ -189,7 +199,10 @@ only be removed after confirming no coordinator or broadcast is still running.
 ```bash
 node --test scripts/deploy-dcap-v2/deploy.test.mjs \
   scripts/deploy-dcap-v2/publish-v2.test.mjs \
-  scripts/deploy-dcap-v2/replacement.test.mjs
+  scripts/deploy-dcap-v2/replacement.test.mjs \
+  scripts/deploy-dcap-v2/rotate-risc0.test.mjs \
+  scripts/deploy-dcap-v2/disable-sepolia-v11-risc0.test.mjs \
+  scripts/fork-dcap-v2/risc0-v32-on-mac.test.mjs
 (cd evm && forge test --match-contract 'DeployDcapV2(Isolated|Replacement)Test|RolloutV2Test')
 ```
 

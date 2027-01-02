@@ -63,12 +63,32 @@ for mode in strict minimal; do
   pairs=("$dcap_result/builds/$mode"/dcap-risc0-official-pair.*)
   [[ ${#pairs[@]} == 1 ]]
   cp "${pairs[0]}/evidence.tar.gz" "$dcap_result/$mode-evidence.tar.gz"
+  verified="$dcap_result/builds/$mode/verified"
   python3 "$dcap_docker/verify-returned.py" risc0 "$dcap_result/$mode-evidence.tar.gz" "$dcap_commit" \
-    "$dcap_result/builds/$mode/verified" > "$dcap_result/$mode-evidence.log"
-  cp "${pairs[0]}/a/results/risc0.elf" "$dcap_result/programs/$mode.elf"
-  cp "${pairs[0]}/a/results/native-id.txt" "$dcap_result/programs/$mode.image-id"
+    "$verified" > "$dcap_result/$mode-evidence.log"
+  # Use only extracted, verified artifacts. Require the exact canonical ID file,
+  # including a single newline; a read error is never evidence of distinct IDs.
+  results="$verified/a/results"
+  printf '%s\n' "$mode" | cmp -s - "$results/program-mode.txt" || {
+    echo "Unexpected guest mode in $mode evidence" >&2; exit 1;
+  }
+  IFS= read -r native_id < "$results/native-id.txt" || {
+    echo "Cannot read $mode image ID" >&2; exit 1;
+  }
+  if [[ ! $native_id =~ ^0x[0-9a-f]{64}$ || $native_id =~ ^0x0{64}$ ]] ||
+     ! printf '%s\n' "$native_id" | cmp -s - "$results/native-id.txt"; then
+    echo "Invalid $mode image ID" >&2
+    exit 1
+  fi
+  if [[ $mode == strict ]]; then
+    strict_id=$native_id
+  elif [[ $native_id == "$strict_id" ]]; then
+    echo 'Strict and minimal image IDs must differ' >&2
+    exit 1
+  fi
+  cp "$results/risc0.elf" "$dcap_result/programs/$mode.elf"
+  printf '%s\n' "$native_id" > "$dcap_result/programs/$mode.image-id"
 done
-! cmp -s "$dcap_result/programs/strict.image-id" "$dcap_result/programs/minimal.image-id"
 cargo +1.97.0 build --locked --manifest-path rust-crates/Cargo.toml -p automata-dcap-zkvm --features risc0 \
   --example risc0_v2_execute --example risc0_v2_prove_local --example risc0_v2_compress_local \
   --example risc0_v2_groth16_handoff 2>&1 | tee "$dcap_result/host-build.log"

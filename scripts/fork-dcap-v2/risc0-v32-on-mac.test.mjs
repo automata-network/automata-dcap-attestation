@@ -41,7 +41,7 @@ exit 42
   const run = () => spawnSync('bash', [runner, commit, output, root], {
     encoding: 'utf8', env: {...process.env, PATH: `${bin}:${process.env.PATH}`},
   });
-  return {run, output, root};
+  return {run, output, root, builder, stub};
 }
 
 test('Mac runner rejects missing arguments', () => {
@@ -89,4 +89,59 @@ test('Mac runner preserves the failed stage status and a limited return bundle',
   assert.match(listing.stdout, /strict-evidence.tar.gz/);
   assert.match(listing.stdout, /strict-build.log/);
   assert.doesNotMatch(listing.stdout, /builds\/|target\/|witness\//);
+});
+
+const strictId = '0x' + '1'.repeat(64);
+const minimalId = '0x' + '2'.repeat(64);
+
+// Stop at the first host build. Simulate only the verified archive layout:
+// the runner must not take its ELF or ID from an unverified source tree.
+function mockPair(t, minimal, mode = 'minimal') {
+  const {run, output, root, builder, stub} = fixture(t);
+  writeFileSync(join(builder, 'reproduce-official.sh'), `#!/bin/bash
+mkdir -p "$TMPDIR/dcap-risc0-official-pair.test"
+touch "$TMPDIR/dcap-risc0-official-pair.test/evidence.tar.gz"
+`);
+  writeFileSync(join(root, 'strict.id'), strictId + '\n');
+  if (minimal !== null) writeFileSync(join(root, 'minimal.id'), minimal);
+  stub('python3', `set -e
+results="$5/a/results"
+mkdir -p "$results"
+touch "$results/risc0.elf"
+case "$3" in
+  */strict-evidence.tar.gz) name=strict; echo strict > "$results/program-mode.txt" ;;
+  */minimal-evidence.tar.gz) name=minimal; echo ${mode} > "$results/program-mode.txt" ;;
+  *) exit 9 ;;
+esac
+if [[ -f "$name.id" ]]; then cp "$name.id" "$results/native-id.txt"; fi`);
+  stub('cargo', 'if [[ $1 == risczero ]]; then echo "cargo-risczero 3.2.0"; else exit 43; fi');
+  return {result: run(), output};
+}
+
+for (const [label, value, error] of [
+  ['identical', strictId + '\n', /IDs must differ/],
+  ['missing', null, /Cannot read minimal image ID/],
+  ['zero', '0x' + '0'.repeat(64) + '\n', /Invalid minimal image ID/],
+  ['malformed', '0x1234\n', /Invalid minimal image ID/],
+  ['multiple', minimalId + '\n' + strictId + '\n', /Invalid minimal image ID/],
+]) test(`Mac runner stops before proving for ${label} image IDs`, t => {
+  const {result, output} = mockPair(t, value);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, error);
+  assert.equal(existsSync(join(output, 'host-build.log')), false);
+});
+
+test('Mac runner rejects a valid pair filed under the wrong mode', t => {
+  const {result} = mockPair(t, minimalId + '\n', 'strict');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unexpected guest mode/);
+});
+
+test('Mac runner carries distinct verified IDs and ELFs into the host stage', t => {
+  const {result, output} = mockPair(t, minimalId + '\n');
+  assert.equal(result.status, 43, result.stderr);
+  for (const [mode, id] of [['strict', strictId], ['minimal', minimalId]]) {
+    assert.equal(readFileSync(join(output, 'programs', mode + '.image-id'), 'utf8'), id + '\n');
+    assert.ok(existsSync(join(output, 'programs', mode + '.elf')));
+  }
 });
