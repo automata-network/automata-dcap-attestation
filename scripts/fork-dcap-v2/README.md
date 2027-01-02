@@ -373,6 +373,10 @@ tests. The fork harness must not invent an additional journal maximum-age rule.
 
 ## Resume real proofs, serially
 
+RISC Zero 3.2.0 supersedes all earlier circuits. Never resume a pre-3.2
+receipt or checkpoint. Use the [3.2 upgrade/Mac procedure](../../docs/dcap-v2-risc0-3.2-upgrade.md)
+to rebuild both modes and generate fresh proofs with selector `0x2f34b762`.
+
 Use the paired official Docker program artifacts, not unrelated host builds.
 Both examples verify the original proof and complete journal before resuming.
 The filenames below are operator-supplied paths to those existing artifacts.
@@ -397,7 +401,7 @@ cargo run --release --locked --manifest-path rust-crates/Cargo.toml \
 
 The prepare command uses unmodified `r0vm 3.0.3` to prepare `identity_p254`, then
 expects the deliberately unavailable Docker connection to fail. That is witness
-preparation only. Either use the pinned local ARM64 runner below or copy the
+preparation only. Either use the pinned local AMD64 runner below or copy the
 witness files plus checksums and the Mac runner to a Mac/AMD64 Docker machine
 as in the supplied handoff package. For the latter, run:
 
@@ -415,34 +419,21 @@ cargo run --release --locked --manifest-path rust-crates/Cargo.toml \
   "$DCAP_RUN/r0-import" /absolute/returned/proof.json
 ```
 
-The September 13 SGX return passes cryptographic import, the 13-test Sepolia
-fork suite, a fresh 43-transaction Go/Rust raw/RISC Zero SDK replay with gas
-reconciliation, and 17 additional control/negative/configuration transactions
-followed by snapshot restoration. Its observed official index is
-`risczero/risc0-groth16-prover@sha256:a4f80ce2e0b8e2bb7637a93c37136a6776ac00ec843a3fdf1c67b1d5ffea64ee`;
-set `DCAP_R0_GROTH16_IMAGE` to this immutable reference when repeating the Mac
-command. The runner explicitly selects Linux AMD64. An index-level Docker
-inspection may leave OS/architecture blank: the registry index advertises AMD64
-and ARM64 children. The ARM64 child passed TDX V4 final-stage proving,
-independent cryptographic import, all 16 Sepolia tests and Go/Rust proof
-transactions on September 14; no Mac is required for that run.
-Do not infer either an x86-only requirement or ARM64 proof readiness from that
-blank inspection field. Result checksums, original-input equality, local
-cryptographic import and the existing on-chain verifier remain separate checks.
+Do not reuse September proof images or checkpoints. The 3.2 runners pin the
+AMD64 manifest of the official v2026-12-01.1 image.
 
 The local final-stage runner pins the platform manifest, disables network and
 writes only into its new result directory, with a 7 GiB container memory cap:
 
 ```bash
-docker pull --platform linux/arm64 \
-  risczero/risc0-groth16-prover@sha256:55236d558d1e16e27f86f73237215c49f686521cab7652931c61c96d62cabcfc
+docker pull --platform linux/amd64 \
+  risczero/risc0-groth16-prover@sha256:0f142e7dbc254c79698d7d23c15e4eee77214c173c082aabda451385016cde21
 bash scripts/fork-dcap-v2/risc0-groth16-local.sh \
   "$DCAP_RUN/r0-witness" "$DCAP_RUN/r0-docker-result"
 ```
 
 Import `r0-docker-result/proof.json` with the same `import` command above, using
-the original program/input/succinct receipt. `DCAP_R0_PLATFORM=linux/amd64` selects
-the other reviewed manifest if needed; pull it explicitly first. A container exit
+the original 3.2 program/input/succinct receipt. A container exit
 of zero is not proof acceptance until the independent importer and fork pass.
 
 > RETIRED SP1 v5 proving chain (historical reference only): everything from here
